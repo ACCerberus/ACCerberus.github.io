@@ -1,109 +1,109 @@
 {
- "checked_at": "2026-12-05T22:06:52+00:00",
+ "checked_at": "2026-12-06T22:10:10+00:00",
  "sources": [
   {
    "name": "USCG Light List (NAVCEN)",
    "ok": true,
    "must_have": true,
    "detail": "1000 aids in D13 part 1",
-   "ms": 5414
+   "ms": 1347
   },
   {
    "name": "Broadcast Notices (GovDelivery)",
    "ok": true,
    "must_have": true,
    "detail": "22 D13 notices",
-   "ms": 1758
+   "ms": 1634
   },
   {
    "name": "NOAA buoys (NDBC)",
    "ok": true,
    "must_have": true,
-   "detail": "824 buoys",
-   "ms": 147
+   "detail": "819 buoys",
+   "ms": 21
   },
   {
    "name": "NOAA tide stations",
    "ok": true,
    "must_have": true,
    "detail": "3502 tide stations",
-   "ms": 699
+   "ms": 65
   },
   {
    "name": "NOAA tide predictions",
    "ok": true,
    "must_have": true,
    "detail": "4 Seattle highs/lows today",
-   "ms": 188
+   "ms": 32
   },
   {
    "name": "National Weather Service",
    "ok": true,
    "must_have": true,
    "detail": "14 forecast periods",
-   "ms": 97
+   "ms": 60
   },
   {
    "name": "USGS water temperature",
    "ok": true,
    "must_have": true,
    "detail": "93 WA water-temperature gauges",
-   "ms": 21100
+   "ms": 14556
   },
   {
    "name": "Dam inventory (NID)",
    "ok": true,
    "must_have": true,
    "detail": "dam inventory answers with the expected fields",
-   "ms": 1028
+   "ms": 327
   },
   {
    "name": "Army Corps dam readings (CWMS)",
    "ok": true,
    "must_have": true,
    "detail": "20 Ice Harbor series",
-   "ms": 2308
+   "ms": 2158
   },
   {
    "name": "Open-Meteo weather",
    "ok": true,
    "must_have": true,
    "detail": "current conditions OK",
-   "ms": 101
+   "ms": 55
   },
   {
    "name": "NOAA charts",
    "ok": true,
    "must_have": true,
    "detail": "chart tile 29 KB",
-   "ms": 423
+   "ms": 141
   },
   {
    "name": "OpenStreetMap tiles",
    "ok": true,
    "must_have": true,
    "detail": "street map tile OK",
-   "ms": 82
+   "ms": 105
   },
   {
    "name": "Esri satellite tiles",
    "ok": true,
    "must_have": true,
    "detail": "satellite tile OK",
-   "ms": 113
+   "ms": 19
   },
   {
    "name": "Wikimedia photos",
    "ok": true,
    "must_have": false,
    "detail": "photo search OK",
-   "ms": 881
+   "ms": 1909
   },
   {
    "name": "Overpass (places)",
    "ok": false,
    "must_have": false,
-   "detail": "HTTPError: HTTP Error 502: Bad Gateway",
+   "detail": "URLError: <urlopen error [Errno 101] Network is unreachable>",
    "ms": 0
   },
   {
@@ -111,48 +111,48 @@
    "ok": true,
    "must_have": false,
    "detail": "place search OK",
-   "ms": 618
+   "ms": 428
   },
   {
    "name": "Nominatim (place search)",
    "ok": true,
    "must_have": false,
    "detail": "place search OK",
-   "ms": 611
+   "ms": 489
   },
   {
    "name": "OSRM (drive times)",
    "ok": true,
    "must_have": false,
    "detail": "drive 18 min",
-   "ms": 679
+   "ms": 334
   },
   {
    "name": "Published Light List files",
    "ok": true,
    "must_have": true,
    "detail": "53653 aids, built 2026-11-30",
-   "ms": 109
+   "ms": 80
   },
   {
    "name": "Notice feeds, all districts",
    "ok": true,
    "must_have": true,
-   "detail": "3927 notices across 9 districts",
-   "ms": 280101
+   "detail": "3929 notices across 9 districts",
+   "ms": 273514
   },
   {
    "name": "Published buoy file",
    "ok": true,
    "must_have": true,
-   "detail": "817 buoys",
+   "detail": "813 buoys",
    "ms": 1
   },
   {
    "name": "Published places files",
    "ok": true,
    "must_have": true,
-   "detail": "69,116 places, built 2026-11-29",
+   "detail": "69,128 places, built 2026-12-06",
    "ms": 0
   }
  ]
