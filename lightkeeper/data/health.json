@@ -1,159 +1,181 @@
 {
- "checked_at": "2026-12-10T05:24:11+00:00",
+ "checked_at": "2026-12-11T07:16:49+00:00",
  "sources": [
   {
    "name": "USCG Light List (NAVCEN)",
    "ok": true,
    "must_have": true,
    "detail": "1000 aids in D13 part 1",
-   "ms": 1781
+   "ms": 1089,
+   "down_since": null
   },
   {
    "name": "Broadcast Notices (GovDelivery)",
    "ok": true,
    "must_have": true,
    "detail": "22 D13 notices",
-   "ms": 1692
+   "ms": 1566,
+   "down_since": null
   },
   {
    "name": "NOAA buoys (NDBC)",
    "ok": true,
    "must_have": true,
-   "detail": "772 buoys",
-   "ms": 122
+   "detail": "774 buoys",
+   "ms": 218,
+   "down_since": null
   },
   {
    "name": "NOAA tide stations",
    "ok": true,
    "must_have": true,
    "detail": "3502 tide stations",
-   "ms": 789
+   "ms": 511,
+   "down_since": null
   },
   {
    "name": "NOAA tide predictions",
    "ok": true,
    "must_have": true,
-   "detail": "4 Seattle highs/lows today",
-   "ms": 231
+   "detail": "3 Seattle highs/lows today",
+   "ms": 186,
+   "down_since": null
   },
   {
    "name": "National Weather Service",
    "ok": true,
    "must_have": true,
    "detail": "14 forecast periods",
-   "ms": 95
+   "ms": 170,
+   "down_since": null
   },
   {
    "name": "USGS water temperature",
    "ok": true,
    "must_have": true,
    "detail": "93 WA water-temperature gauges",
-   "ms": 14874
+   "ms": 18786,
+   "down_since": null
   },
   {
    "name": "Dam inventory (NID)",
    "ok": true,
    "must_have": true,
    "detail": "dam inventory answers with the expected fields",
-   "ms": 125
+   "ms": 124,
+   "down_since": null
   },
   {
    "name": "Army Corps dam readings (CWMS)",
    "ok": true,
    "must_have": true,
    "detail": "20 Ice Harbor series",
-   "ms": 731
+   "ms": 1850,
+   "down_since": null
   },
   {
    "name": "Open-Meteo weather",
    "ok": true,
    "must_have": true,
    "detail": "current conditions OK",
-   "ms": 80
+   "ms": 163,
+   "down_since": null
   },
   {
    "name": "NOAA charts",
-   "ok": false,
+   "ok": true,
    "must_have": true,
-   "detail": "TimeoutError: The read operation timed out",
-   "ms": 0
+   "detail": "chart tile 29 KB",
+   "ms": 333,
+   "down_since": null
   },
   {
    "name": "OpenStreetMap tiles",
    "ok": true,
    "must_have": true,
    "detail": "street map tile OK",
-   "ms": 61
+   "ms": 85,
+   "down_since": null
   },
   {
    "name": "Esri satellite tiles",
    "ok": true,
    "must_have": true,
    "detail": "satellite tile OK",
-   "ms": 54
+   "ms": 188,
+   "down_since": null
   },
   {
    "name": "Wikimedia photos",
    "ok": true,
    "must_have": false,
    "detail": "photo search OK",
-   "ms": 898
+   "ms": 836,
+   "down_since": null
   },
   {
    "name": "Overpass (places)",
    "ok": true,
    "must_have": false,
    "detail": "5 ramps near Seattle",
-   "ms": 31925
+   "ms": 34385,
+   "down_since": null
   },
   {
    "name": "Photon (place search)",
    "ok": true,
    "must_have": false,
    "detail": "place search OK",
-   "ms": 813
+   "ms": 633,
+   "down_since": null
   },
   {
    "name": "Nominatim (place search)",
    "ok": true,
    "must_have": false,
    "detail": "place search OK",
-   "ms": 169
+   "ms": 279,
+   "down_since": null
   },
   {
    "name": "OSRM (drive times)",
    "ok": true,
    "must_have": false,
    "detail": "drive 18 min",
-   "ms": 789
+   "ms": 707,
+   "down_since": null
   },
   {
    "name": "Published Light List files",
    "ok": true,
    "must_have": true,
    "detail": "53658 aids, built 2026-12-07",
-   "ms": 109
+   "ms": 101,
+   "down_since": null
   },
   {
    "name": "Notice feeds, all districts",
    "ok": true,
    "must_have": true,
-   "detail": "3936 notices across 9 districts",
-   "ms": 300227
+   "detail": "3935 notices across 9 districts",
+   "ms": 277029,
+   "down_since": null
   },
   {
    "name": "Published buoy file",
    "ok": true,
    "must_have": true,
-   "detail": "751 buoys",
-   "ms": 1
+   "detail": "802 buoys",
+   "ms": 1,
+   "down_since": null
   },
   {
    "name": "Published places files",
    "ok": true,
    "must_have": true,
    "detail": "69,128 places, built 2026-12-06",
-   "ms": 0
+   "ms": 0,
+   "down_since": null
   }
  ]
 }
