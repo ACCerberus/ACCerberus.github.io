@@ -6,15 +6,15 @@
  *  water temperature. Cards fall back to these (with their age) when there's no signal. Map tiles are not downloaded in
  *  bulk (the public tile servers don't allow it); areas already viewed stay cached by the service worker. */
 
-import { staticJson, loadDistrict, districts as districtList } from './aids.js?v=2.2';
-import { idbGet, idbSet } from './store.js?v=2.2';
-import { tilesInBounds } from './tiles.js?v=2.2';
-import { haversineMi, todayIso } from './util.js?v=2.2';
-import { getForecast, nearestObservation } from './weather.js?v=2.2';
-import { waterTempNear, prefetchTides, tideStations } from './water.js?v=2.2';
-import { saveReading, savedAgo } from './offline-store.js?v=2.2';
-import { chartTileUrls, setCharts, chartsOn } from '../map.js?v=2.2';
-import { toast } from '../ui.js?v=2.2';
+import { staticJson, loadDistrict, districts as districtList } from './aids.js?v=2.2-2';
+import { idbGet, idbSet } from './store.js?v=2.2-2';
+import { tilesInBounds } from './tiles.js?v=2.2-2';
+import { haversineMi, todayIso } from './util.js?v=2.2-2';
+import { getForecast, nearestObservation } from './weather.js?v=2.2-2';
+import { waterTempNear, prefetchTides, tideStations } from './water.js?v=2.2-2';
+import { saveReading, savedAgo } from './offline-store.js?v=2.2-2';
+import { chartTileUrls, setCharts, chartsOn } from '../map.js?v=2.2-2';
+import { toast } from '../ui.js?v=2.2-2';
 
 const CELL_DEG = 0.5;
 const MAX_CELLS = 60;

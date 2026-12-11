@@ -2,8 +2,8 @@
  *  Only the tiles around the view are fetched, each once per build (kept in memory and IndexedDB). When the tile index
  *  can't be read (an older build, or offline with nothing saved) callers fall back to the whole district files. */
 
-import { staticJson } from './aids.js?v=2.2';
-import { DAY } from './store.js?v=2.2';
+import { staticJson } from './aids.js?v=2.2-2';
+import { DAY } from './store.js?v=2.2-2';
 
 let indexMemo = null;
 const tileMemo = new Map();          // "p81_-148" -> Promise<records[]>

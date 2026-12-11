@@ -11,13 +11,13 @@
  *  Each day gets go / caution / no-go with the reasons, plus fixes when one would help: start earlier or later,
  *  swap with another trip day, or move the day after the trip. Fixes are worked out from the weather and daylight only. */
 
-import { getJson, qs } from './http.js?v=2.2';
-import { cached, HOUR } from './store.js?v=2.2';
-import { haversineMi, round, todayIso } from './util.js?v=2.2';
-import { getAlerts } from './weather.js?v=2.2';
-import { riverOutlook, stationsInBbox, stationDetail } from './water.js?v=2.2';
-import * as bnm from './bnm.js?v=2.2';
-import { getAid } from './aids.js?v=2.2';
+import { getJson, qs } from './http.js?v=2.2-2';
+import { cached, HOUR } from './store.js?v=2.2-2';
+import { haversineMi, round, todayIso } from './util.js?v=2.2-2';
+import { getAlerts } from './weather.js?v=2.2-2';
+import { riverOutlook, stationsInBbox, stationDetail } from './water.js?v=2.2-2';
+import * as bnm from './bnm.js?v=2.2-2';
+import { getAid } from './aids.js?v=2.2-2';
 
 // Limits for a small aids-to-navigation work boat. Kept together so they are easy to tune.
 export const LIMITS = {
