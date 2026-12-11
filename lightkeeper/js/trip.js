@@ -20,7 +20,7 @@ const ROAD_FACTOR = 1.3;
 const DRIVE_MPH = 45;
 const MI_PER_NM = 1.15078;
 
-const state = { body: null, form: {}, plan: null, savedId: null, depart: null, settings: {}, dayIdx: 0, picking: false, bar: null, dirty: false, placePick: null };
+const state = { body: null, form: {}, plan: null, savedId: null, depart: null, settings: {}, dayIdx: 0, picking: false, bar: null, dirty: false, placePick: null, check: null, checking: false, checkSeq: 0 };
 const phone = () => document.body.classList.contains('phone');
 const hav = (a, b) => {
   const r = Math.PI / 180;
@@ -227,13 +227,15 @@ async function plan() {
     if (res.ok === false) { toast(res.error || 'Planning failed', 'err', 6000); return; }
     state.plan = res; state.savedId = null; state.dirty = false; state.dayIdx = 0;
     if (phone()) document.body.classList.remove('panel-hidden');
+    state.check = null;
     render();
     drawPlan(res);
     toast(`Planned ${res.days?.length || 0} day${res.days?.length === 1 ? '' : 's'}`, 'ok');
+    runCheck();
   } catch (err) { toast(`Planning failed: ${err.message}`, 'err'); } finally { hideProgress(); }
 }
 
-function clearAll() { state.plan = null; state.savedId = null; layers.trip.clearLayers(); clearSelection(); render(); }
+function clearAll() { state.plan = null; state.savedId = null; state.check = null; state.checkSeq++; layers.trip.clearLayers(); clearSelection(); render(); }
 
 /* ── Results ── */
 function planView(p) {
@@ -248,6 +250,7 @@ function planView(p) {
     t.fuel_gal != null ? stat(`${Math.round(t.fuel_gal)} gal`, 'Fuel') : stat(`${Math.round(t.drive_mi || 0)} mi`, 'Driving'),
   ]));
   if (p.warnings?.length) wrap.append(el('ul', { class: 'warn-list' }, p.warnings.map((w) => el('li', { text: w }))));
+  wrap.append(checkSummary());
   const days = p.days || [];
   if (phone()) {
     if (days.length > 1) {
@@ -255,7 +258,7 @@ function planView(p) {
         type: 'button', role: 'tab', 'aria-selected': String(i === state.dayIdx), class: i === state.dayIdx ? 'on' : '',
         style: `--c:${DAY_COLORS[i % DAY_COLORS.length]}`, text: `Day ${d.day}`,
         onclick: () => { state.dayIdx = i; render(); focusDay(i); },
-      }))));
+      }, [gngBadge(dayCheck(d))]))));
     }
     const i = Math.min(state.dayIdx, days.length - 1);
     if (days[i]) wrap.append(dayCard(days[i], i, true));
@@ -277,9 +280,12 @@ function dayCard(d, i, open) {
   card.append(el('button', { type: 'button', class: 'day-head', onclick: () => { if (!open) card.classList.toggle('collapsed'); focusDay(i); } }, [
     el('span', { class: 'm-day', style: `background:${color}`, text: String(d.day ?? i + 1) }),
     el('b', { text: fmt.date(d.date) || `Day ${i + 1}` }),
+    gngBadge(dayCheck(d)),
     el('span', { class: 'sub', text: `${(d.aids || []).length} lights · ${fmt.hrs(s.total_hrs)} · done ${s.finish_time || ''}` }),
   ]));
   const body = el('div', { class: 'day-body' });
+  const chk = dayCheck(d);
+  if (chk) body.append(checkBlock(chk, i));
   body.append(timeline(d, i));
   const extra = [];
   if (s.fuel_gal != null) extra.push(`Fuel about ${s.fuel_gal} gal`);
@@ -343,6 +349,90 @@ function timeline(d, i) {
   return rows;
 }
 
+/* ── Go / no-go check (2.2): weather, waves, rivers, dams, alerts, notices and daylight for each day ── */
+const GNG_LABEL = { go: 'Go', caution: 'Caution', nogo: 'No-go', unknown: 'Too far out', past: 'Past' };
+const dayCheck = (d) => state.check?.days?.find((c) => c.day === d.day && c.date === d.date) || null;
+function gngBadge(c) {
+  if (!c) return state.checking ? el('span', { class: 'gng gng-wait', text: '…', title: 'Checking' }) : null;
+  return el('span', { class: `gng gng-${c.status}`, text: GNG_LABEL[c.status] || c.status, title: c.reasons.map((r) => r.text).join('\n') || GNG_LABEL[c.status] });
+}
+function checkSummary() {
+  const box = el('div', { class: 'gng-sum' });
+  const again = el('button', { type: 'button', class: 'btn small', text: state.checking ? 'Checking…' : 'Check again', disabled: state.checking, onclick: () => runCheck(true) });
+  if (state.checking && !state.check) box.append(el('span', { class: 'muted small loading-dots', text: 'Go / no-go: checking wind, waves, rivers, dams, notices and daylight' }));
+  else if (state.check?.ok === false) box.append(el('span', { class: 'muted small', text: `Go / no-go: ${state.check.error}` }));
+  else if (state.check) {
+    const n = (k) => state.check.days.filter((c) => c.status === k).length;
+    const parts = [['go', 'go'], ['caution', 'caution'], ['nogo', 'no-go'], ['unknown', 'too far out']].filter(([k]) => n(k)).map(([k, t]) => `${n(k)} ${t}`);
+    box.append(el('span', { class: 'small' }, [el('b', { text: 'Go / no-go: ' }), parts.join(' · ') || 'nothing to check']),
+      el('span', { class: 'muted small', text: ` · checked ${new Date(state.check.checked_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` }));
+  } else return box;
+  box.append(again);
+  return box;
+}
+function checkBlock(c, i) {
+  const box = el('div', { class: `gng-box gng-${c.status}` });
+  box.append(el('div', { class: 'gng-head' }, [el('b', { text: GNG_LABEL[c.status] || c.status }), el('span', { class: 'muted small', text: c.status === 'go' ? 'Nothing in the forecast, rivers or notices stands in the way.' : '' })]));
+  const li = (r) => el('li', { class: `gng-${r.level}` }, [r.url ? el('a', { href: r.url, target: '_blank', rel: 'noopener', text: r.text }) : document.createTextNode(r.text)]);
+  if (c.reasons.length) box.append(el('ul', { class: 'gng-list' }, c.reasons.map(li)));
+  if (c.info.length) box.append(el('ul', { class: 'gng-list gng-info' }, c.info.map(li)));
+  for (const n of c.notes) box.append(el('div', { class: 'muted small', text: n }));
+  if (c.fixes.length) {
+    box.append(el('div', { class: 'gng-fixes' }, [el('span', { class: 'small', text: 'Fix:' }), ...c.fixes.map((f) => el('button', {
+      type: 'button', class: 'btn small', text: f.text, title: f.kind === 'move' ? 'Moves this day to that date' : 'Applies this change to the plan',
+      onclick: () => applyFix(i, f),
+    }))]));
+  }
+  return box;
+}
+const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(Math.round(min % 60)).padStart(2, '0')}`;
+function applyFix(i, f) {
+  const p = state.plan; const d = p.days[i];
+  if (f.kind === 'shift') {
+    d.stats.start_time = hhmm(toMin(d.stats.start_time || p.start_time) + f.hours * 60);
+    retime(i);
+    toast(`Day ${d.day} now launches ${fmt.clock(toMin(d.stats.start_time))}`, 'ok');
+  } else if (f.kind === 'swap') {
+    const j = p.days.findIndex((x) => x.day === f.with_day);
+    if (j < 0) return;
+    const keep = (x) => ({ day: x.day, date: x.date, weather: x.weather, tides: x.tides });
+    const a = { ...p.days[j], ...keep(d) }; const b = { ...d, ...keep(p.days[j]) };
+    a.weather = null; b.weather = null; a.tides = null; b.tides = null;
+    p.days[i] = a; p.days[j] = b;
+    for (let k = 0; k < p.days.length; k++) { redrive(k); rehotel(k); }
+    toast(`Day ${d.day} and Day ${f.with_day} swapped. Drives between hotels and ramps are estimates now.`, 'ok');
+  } else if (f.kind === 'move') {
+    d.date = f.date;
+    d.weather = null; d.tides = null;
+    p.days.sort((x, y) => x.date.localeCompare(y.date));
+    p.days.forEach((x, k) => { x.day = k + 1; });
+    for (let k = 0; k < p.days.length; k++) { redrive(k); rehotel(k); }
+    toast(`Moved to ${fmt.date(f.date)}`, 'ok');
+  }
+  totals();
+  state.dirty = true;
+  render();
+  drawPlan(p, false);
+  runCheck();
+}
+async function runCheck(manual = false) {
+  if (!state.plan?.days?.length) return;
+  const seq = ++state.checkSeq;
+  state.checking = true;
+  render();
+  try {
+    const res = await api.post('/api/trip/check', { plan: state.plan }, { timeoutMs: 60000 });
+    if (seq !== state.checkSeq) return;
+    state.check = res;
+    if (manual) toast('Go / no-go checked', 'ok');
+  } catch (err) {
+    if (seq !== state.checkSeq) return;
+    state.check = { ok: false, error: /desktop|unknown/i.test(err.message) ? 'not available here' : `could not check right now (${err.message})`, days: [] };
+  } finally {
+    if (seq === state.checkSeq) { state.checking = false; render(); }
+  }
+}
+
 /* ── Swapping a ramp or hotel (re-times the day here, no new plan) ── */
 const samePoi = (a, b) => !!(a && b && (a.id === b.id || (Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lon - b.lon) < 1e-4)));
 const ALTS = { launch: 'alt_launches', recover: 'alt_recovers', hotel: 'alt_hotels' };
@@ -396,6 +486,7 @@ function swap(i, which, alt) {
   render();
   drawPlan(p, false);
   toast(`${which === 'hotel' ? 'Hotel' : which === 'launch' ? 'Launch' : 'Recovery'} changed to ${alt.name}`, 'ok');
+  if (which !== 'hotel') runCheck();
 }
 
 /** Re-time one day after a ramp change: the light-to-light legs stay, the ramp runs become estimates. */
@@ -549,6 +640,7 @@ async function loadTrip(id) {
     const p = t.plan || t;
     state.plan = p; state.savedId = id; state.dirty = false; state.dayIdx = 0;
     if (p.name) state.form.name.value = p.name;
-    render(); drawPlan(p);
+    state.check = null;
+    render(); drawPlan(p); runCheck();
   } catch (err) { toast(`Load failed: ${err.message}`, 'err'); }
 }

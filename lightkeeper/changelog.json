@@ -2,9 +2,11 @@
   {
     "version": "2.2",
     "date": "2026-12-10",
-    "title": "Faster maps and better water temperatures",
+    "title": "Go / no-go trip check, faster maps and better water temperatures",
     "summary": "Version 2.2 — 10 changes since 2.1.9.",
     "changes": [
+      "New go / no-go check for every trip day: as soon as a trip is planned (or a saved trip is opened), each day gets Go, Caution or No-go with the reasons. It checks the day's route (launch, the lights, recovery) hour by hour while the boat is out for wind and gusts, waves on open water, thunderstorms, fog and snow; NWS warnings and advisories for the next 2 days; NWS river forecasts at the gauges along the route against their flood stages, and big rises; Coast Guard notices of closures or safety zones near the route; and launching before sunrise or getting off the water after dark. Locks and Corps dams on the route and open notices on the day's own lights are listed too.",
+      "When a day isn't a go, the check suggests a fix you can apply with one tap: start earlier or later, swap with another day of the trip, or move the day after the trip. The plan re-times itself and the check runs again. \"Check again\" refreshes it any time.",
       "Faster boat ramps, hotels, parks and dams: the map now loads small map tiles (about 30 miles across) for the area on screen instead of a whole district file (up to 5 MB) every time you pan. Places listed in two districts are stored once, and the duplicate check no longer runs on every move.",
       "Faster start: the map loads a lighter Light List file with only what the map and list need (about half the size to read). The full aid details load the first time you open an aid card in that district. The startup sort of 50,000 names is gone, and aid markers are made once and reused when you change the district or aid types.",
       "Aid cards find the nearest boat ramp in one step from the map tiles instead of up to seven widening online searches, so the tile fills in at once.",
@@ -20,7 +22,8 @@
       "Small dams that neither the Army Corps nor the Bureau of Reclamation runs show only their name and location (no release or water-level data).",
       "Some phone numbers come from OpenStreetMap and may be out of date; add a Google Places key in Settings to verify against Google.",
       "NOAA chart comparisons on aid cards can be missing for a week when NOAA's chart service is down; the previous week's results are kept.",
-      "Same-water matching depends on names: a gauge named after a different stretch of the same river (for example a pool name like Lake Umatilla on the Columbia) is matched by river basin instead."
+      "Same-water matching depends on names: a gauge named after a different stretch of the same river (for example a pool name like Lake Umatilla on the Columbia) is matched by river basin instead.",
+      "Go / no-go: limits are set for a small work boat (gusts 18 kt caution, 25 kt no-go; waves 2.5 ft caution, 4 ft no-go). Near river mouths the wave forecast comes from open water a few miles out, so it is shown as a caution to check, not a no-go. Fixes are worked out from the weather and daylight only."
     ],
     "todo": [
       "Turn on the Windows app download on this site.",
@@ -29,7 +32,8 @@
       "Trip planner: compare auto plans against one or two real trips (day splits, launch/recovery ramps, lodging).",
       "Add a Google Places key and verify every ramp, hotel and park against Google.",
       "Test on a real phone (one-tap aids, scrolling card, map-only zoom, Center) and on a work PC network.",
-      "Check dam cards you know for correct pool, tailwater and release status."
+      "Check dam cards you know for correct pool, tailwater and release status.",
+      "Go / no-go: let crews set their own wind and wave limits in Settings, and add it to the trip PDF."
     ]
   },
   {

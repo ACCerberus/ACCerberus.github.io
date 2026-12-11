@@ -672,3 +672,30 @@ body[data-pick-kind] #map { cursor: crosshair; }
 #detail .d-src.confirmed { color: var(--green); }
 #detail .d-report { font-size: 11.5px; margin-top: 4px; }
 #detail .d-report a { color: var(--text-3); }
+
+/* Go / no-go check (2.2) */
+.gng { flex-shrink: 0; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; border: 1px solid currentColor; }
+.gng-go { color: var(--green, #3fb950); }
+.gng-caution { color: var(--yellow, #d29922); }
+.gng-nogo { color: var(--red, #f85149); }
+.gng-unknown, .gng-past, .gng-wait { color: var(--text-3); }
+.gng-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 8px; }
+.gng-sum .btn { margin-left: auto; }
+.gng-box { border-left: 3px solid currentColor; padding: 6px 10px; margin: 0 0 8px; background: var(--bg-2); border-radius: 0 4px 4px 0; }
+.gng-box .gng-head { display: flex; gap: 8px; align-items: baseline; }
+.gng-box > * { color: var(--text); }
+.gng-box .gng-head b { color: inherit; }
+.gng-box.gng-go .gng-head b { color: var(--green, #3fb950); }
+.gng-box.gng-caution .gng-head b { color: var(--yellow, #d29922); }
+.gng-box.gng-nogo .gng-head b { color: var(--red, #f85149); }
+.gng-list { margin: 4px 0; padding-left: 16px; font-size: 12px; }
+.gng-list li.gng-nogo::marker { color: var(--red, #f85149); }
+.gng-list li.gng-caution::marker { color: var(--yellow, #d29922); }
+.gng-list li { color: var(--text); }
+.gng-list a { color: inherit; }
+.gng-info { color: var(--text-2); }
+.gng-fixes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.gng-fixes .btn { white-space: normal; text-align: left; font-size: 11px; }
+.gng { white-space: nowrap; }
+.gng-fixes .btn { height: auto; min-height: 0; line-height: 1.35; padding: 5px 8px; width: 100%; justify-content: flex-start; }
+.trip-daypills .gng { margin-left: 5px; padding: 0 4px; font-size: 9px; }

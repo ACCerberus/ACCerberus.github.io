@@ -11,6 +11,7 @@ import * as weather from './web/weather.js?v=2.2';
 import * as discrep from './web/discrepancies.js?v=2.2';
 import * as bnm from './web/bnm.js?v=2.2';
 import * as tripplan from './web/tripplan.js?v=2.2';
+import * as gonogo from './web/gonogo.js?v=2.2';
 import { latLonArgs, parseBbox, validateCoords } from './web/util.js?v=2.2';
 
 export const VERSION = '2.2';
@@ -118,6 +119,7 @@ async function route(method, path, params = {}, body = {}) {
       return pt ? weather.getForecast(pt[0], pt[1]) : { ok: false, error: 'Invalid or missing lat/lon', periods: [] };
     case 'trip':
       if (sub === 'plan') return tripplan.planTrip(body);
+      if (sub === 'check') return gonogo.checkPlan(body?.plan || body);
       break;
     case 'bnm': return bnm.list(params);
     case 'discrepancies': {

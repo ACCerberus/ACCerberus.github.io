@@ -372,6 +372,54 @@ async function nwpsForSite(siteCode, name, lat, lon) {
     flood_stages_ft: stages, flood_category: stage != null ? obs.floodCategory || '' : '',
     observed: { stage_ft: stage, time: obsTime, stale: isStale(obsTime) }, forecast, source: 'NOAA NWPS' };
 }
+/** River outlook for a trip day (go/no-go check): NWS river gauges in the box, each with today's observed stage and the
+ *  highest forecast stage on each asked date, rated against the gauge's own flood stages. */
+const FLOOD_ORDER = ['action', 'minor', 'moderate', 'major'];
+const stageCategory = (ft, stages) => {
+  let cat = '';
+  for (const k of FLOOD_ORDER) if (ft != null && stages[k] != null && ft >= stages[k]) cat = k;
+  return cat;
+};
+export async function riverOutlook(bbox, dates, near = null, maxGauges = 5) {
+  const [s, w, n, e] = bbox;
+  const key = `nwps:box:${s.toFixed(2)},${w.toFixed(2)},${n.toFixed(2)},${e.toFixed(2)}`;
+  const { value: list } = await cached(key, HOUR, async () => {
+    const data = await getJson(`${NWPS}/gauges?${qs({ 'bbox.xmin': w.toFixed(3), 'bbox.ymin': s.toFixed(3), 'bbox.xmax': e.toFixed(3), 'bbox.ymax': n.toFixed(3), srid: 'EPSG_4326' })}`, { timeoutMs: 12000 });
+    return (data.gauges || []).filter((g) => g.lid && Number.isFinite(g.latitude)).map((g) => ({
+      lid: g.lid, name: g.name || g.lid, lat: g.latitude, lon: g.longitude,
+      has_forecast: nwpsValue(g.status?.forecast?.primary) != null && String(g.status?.forecast?.floodCategory || '') !== 'fcst_not_current',
+      obs_ft: String(g.status?.observed?.primaryUnit || '').toLowerCase() === 'ft' ? nwpsValue(g.status?.observed?.primary) : null,
+      obs_time: g.status?.observed?.validTime || '',
+    }));
+  });
+  let gauges = (list || []).filter((g) => g.obs_ft != null || g.has_forecast);
+  if (near) gauges = gauges.map((g) => ({ ...g, mi: near(g.lat, g.lon) })).sort((a, b) => a.mi - b.mi);
+  gauges = gauges.slice(0, maxGauges);
+  const out = [];
+  await Promise.all(gauges.map(async (g) => {
+    const detail = await nwpsGauge(g.lid).catch(() => ({}));
+    const cats = detail.flood?.categories || {};
+    const ftUnits = String(detail.flood?.stageUnits || 'ft').toLowerCase() === 'ft';
+    const stages = Object.fromEntries(FLOOD_ORDER.map((k) => [k, ftUnits ? nwpsValue(cats[k]?.stage) : null]));
+    let series = [];
+    if (g.has_forecast) {
+      const { value } = await cached(`nwps:forecast:${g.lid}`, WEATHER_CACHE_TTL, () => getJson(`${NWPS}/gauges/${encodeURIComponent(g.lid)}/stageflow/forecast`, { timeoutMs: 10000 })).catch(() => ({ value: null }));
+      if (value && String(value.primaryUnits || 'ft').toLowerCase() === 'ft') {
+        series = (value.data || []).map((d) => ({ t: Date.parse(d.validTime), v: nwpsValue(d.primary) })).filter((d) => Number.isFinite(d.t) && d.v != null);
+      }
+    }
+    const byDate = {};
+    for (const date of dates) {
+      const pts = series.filter((d) => new Date(d.t).toLocaleDateString('en-CA') === date);
+      const max = pts.length ? Math.max(...pts.map((d) => d.v)) : null;
+      byDate[date] = max == null ? null : { max_ft: round(max, 2), category: stageCategory(max, stages) };
+    }
+    out.push({ lid: g.lid, name: g.name, url: `${NWPS_PAGE}${g.lid}`, mi: g.mi ?? null, stages, obs_ft: g.obs_ft, obs_time: g.obs_time,
+      obs_category: stageCategory(g.obs_ft, stages), forecast_until: series.length ? new Date(series[series.length - 1].t).toISOString() : '', by_date: byDate });
+  }));
+  return out.sort((a, b) => (a.mi ?? 0) - (b.mi ?? 0));
+}
+
 /** NWPS observed stage vs the USGS reading closest in time (≤ 2 h apart). */
 function stageComparison(obs, usgsPoints) {
   const t = Date.parse(obs.time || '');
