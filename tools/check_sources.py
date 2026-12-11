@@ -5,8 +5,10 @@
 
 Each source is asked a small real question (one district's Light List file, Seattle's tides, a Seattle forecast...)
 and the answer is checked for the shape the app expects, so a format change shows up as well as an outage. Each
-check gets three tries a minute apart, so a short blip doesn't count. "Must-have" sources fail the GitHub job (and
-GitHub emails the repo owner); the public OpenStreetMap servers are known to be flaky and only warn.
+check gets three tries a minute apart, and anything still failing gets one more try five minutes later, so a short
+blip doesn't count. A must-have source that is down for the first time is a warning on the run (and shows as down on
+the Data health page); if it is still down on the next run the GitHub job fails and GitHub emails the repo owner.
+The public OpenStreetMap servers are known to be flaky and only ever warn.
 
 What to do when one fails: see "If a source breaks" in LightKeeper2/docs/repair.md.
 """
@@ -270,24 +272,77 @@ def run(check: Callable[[], str], tries: int) -> tuple[bool, str, int]:
     return False, detail, 0
 
 
+RECHECK_PAUSE_S = 300  # a failed source gets one last try this long after its first three
+
+
+def previous_report() -> tuple[dict[str, dict], str | None]:
+    """Last run's results by source name and when it ran, so a failure can be told apart from a one-day blip."""
+    try:
+        old = json.loads((DATA / "health.json").read_text("utf-8"))
+        return {s["name"]: s for s in old.get("sources", [])}, old.get("checked_at")
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}, None
+
+
 def main() -> int:
-    tries = 1 if "--quick" in sys.argv else TRIES
+    quick = "--quick" in sys.argv
+    tries = 1 if quick else TRIES
+    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    before, before_at = previous_report()
     results = []
     for name, check, must in CHECKS:
         ok, detail, ms = run(check, tries)
         results.append({"name": name, "ok": ok, "must_have": must, "detail": detail, "ms": ms})
-        print(f"{'OK  ' if ok else ('FAIL' if must else 'WARN')}  {name}: {detail}")
-    report = {"checked_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(), "sources": results}
+
+    # Safety re-check: outside servers often stall for a few minutes. Anything that failed gets one more try
+    # after a pause, so only a source that stays down for the whole run counts as down.
+    failed = [r for r in results if not r["ok"]]
+    if failed and not quick:
+        print(f"{len(failed)} source(s) failed; trying them again in {RECHECK_PAUSE_S // 60} minutes...")
+        time.sleep(RECHECK_PAUSE_S)
+        checks = {name: check for name, check, _ in CHECKS}
+        for r in failed:
+            ok, detail, ms = run(checks[r["name"]], 1)
+            if ok:
+                r.update(ok=True, detail=detail + " (after a retry)", ms=ms)
+            else:
+                r["detail"] = detail
+
+    # Down two runs in a row = a real problem: fail the job (GitHub emails the owner). Down for the first time =
+    # a warning on the run, recorded in health.json; it fails tomorrow if it is still down.
+    down, first = [], []
+    for r in results:
+        prev = before.get(r["name"]) or {}
+        was_down = prev.get("ok") is False
+        if r["ok"]:
+            r["down_since"] = None
+        else:
+            r["down_since"] = (prev.get("down_since") or before_at or now) if was_down else now
+            if r["must_have"]:
+                (down if was_down else first).append(r)
+        tag = "OK  " if r["ok"] else ("FAIL" if r in down else "WARN")
+        print(f"{tag}  {r['name']}: {r['detail']}")
+
+    report = {"checked_at": now, "sources": results}
     (DATA / "health.json").write_text(json.dumps(report, indent=1) + "\n", "utf-8", newline="\n")
+
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
             f.write("| | Source | Result |\n|---|---|---|\n")
             for r in results:
-                f.write(f"| {'✅' if r['ok'] else ('❌' if r['must_have'] else '⚠️')} | {r['name']} | {r['detail']} |\n")
-    down = [r["name"] for r in results if not r["ok"] and r["must_have"]]
+                icon = "✅" if r["ok"] else ("❌" if r in down else "⚠️")
+                since = "" if r["ok"] or r in first else f" (down since {r['down_since'][:10]})"
+                f.write(f"| {icon} | {r['name']} | {r['detail']}{since} |\n")
+    if os.environ.get("GITHUB_ACTIONS"):
+        for r in first:
+            print(f"::warning title={r['name']} down::{r['detail']} - first failure; the job fails if it is still down next run")
+        for r in down:
+            print(f"::error title={r['name']} still down::{r['detail']} - down since {r['down_since']}")
+    if first:
+        print("\nDown on this run only (fails next run if still down): " + ", ".join(r["name"] for r in first))
     if down:
-        print("\nDOWN or CHANGED: " + ", ".join(down))
+        print("\nDOWN two runs in a row: " + ", ".join(r["name"] for r in down))
         return 1
     return 0
 
