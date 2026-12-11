@@ -14,6 +14,9 @@ const CHARTS = 'lk-keep-charts';        // NOAA chart tiles saved for offline
 const CHART_HOST = 'gis.charttools.noaa.gov';
 const TILE_LIMIT = 4000;
 const BASE = new URL('./', self.location).pathname;
+// Only the app's own address may fall back to the saved app. The Roadmap, Data health, Version and Data & notices
+// pages live under the same folder and must never be answered with the app.
+const isAppPage = (url) => [BASE, `${BASE}index.html`].includes(new URL(url).pathname);
 
 const SHELL_FILES = [
   './', './about', './manifest.webmanifest', './changelog.json', './img/lighthouse.png', './img/apple-touch-icon.png', './img/icon-192.png', './updates', './changelog_v1.json',
@@ -78,7 +81,7 @@ async function networkFirst(req, cacheName) {
     if (resp.ok) cache.put(req, resp.clone());
     return resp;
   });
-  const saved = () => cache.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === 'navigate' ? cache.match('./') : null));
+  const saved = () => cache.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === 'navigate' && isAppPage(req.url) ? cache.match('./') : null));
   // Weak signal (a phone on the water): don't sit on a white screen waiting. After a few seconds use the saved
   // copy of this build; the network answer still lands in the cache for next time.
   const slow = new Promise((resolve) => setTimeout(resolve, req.mode === 'navigate' ? 3000 : 4000)).then(saved);
@@ -98,7 +101,7 @@ async function savedFirst(req, cacheName) {
   const cache = await caches.open(cacheName);
   const nav = req.mode === 'navigate';
   // ?v= files: this cache belongs to this build, so the copy saved at install (stored without the token) is the same file.
-  const hit = nav ? (await cache.match(req, { ignoreSearch: true }) || await cache.match('./'))
+  const hit = nav ? (await cache.match(req, { ignoreSearch: true }) || (isAppPage(req.url) ? await cache.match('./') : null))
     : (await cache.match(req) || await cache.match(req, { ignoreSearch: true }));
   if (hit) {
     if (nav) networkFirst(req, cacheName).catch(() => {});      // keep the saved page current

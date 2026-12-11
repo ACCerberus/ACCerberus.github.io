@@ -212,3 +212,8 @@ a:focus-visible, .btn:focus-visible, summary:focus-visible { outline: 2px solid 
   *, *::before, *::after { animation: none !important; }
   html { scroll-behavior: auto; }
 }
+
+/* Roadmap: bugs being fixed and the to-do list (filled from changelog.json by roadmap-page.js) */
+.rm-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 64px 0 8px; align-items: start; }
+.rm-lists > .eyebrow { grid-column: 1 / -1; }
+@media (max-width: 760px) { .rm-lists { grid-template-columns: 1fr; } }
