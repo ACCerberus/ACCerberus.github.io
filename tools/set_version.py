@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "lightkeeper"
-SEMVER = re.compile(r"\d+\.\d+\.\d+[a-z]?")   # 2.0.9 or a lettered fix build like 2.0.9c
+SEMVER = re.compile(r"\d+\.\d+(?:\.\d+)?[a-z]?")   # 2.2, 2.0.9 or a lettered fix build like 2.0.9c
 # Local module specifiers: './x.js', '../x.js', './web/x.js', with or without an old ?v= token.
 IMPORT_RE = re.compile(r"""((?:from\s+|import\s*\(\s*)['"])(\.{1,2}/[\w./-]+?\.js)(?:\?v=[\w.-]+)?(['"])""")
 
@@ -64,7 +64,7 @@ def main() -> int:
         (re.compile(r'\.(css|js)\?v=[\w.-]+"'), rf'.\g<1>?v={token}"'),
     ])
     sub_file(APP / "sw.js", [(re.compile(r"const VERSION = 'lk-[\w.-]+';"), f"const VERSION = 'lk-{token}';")])
-    for page in (ROOT / "index.html", APP / "about.html", APP / "updates.html"):
+    for page in (ROOT / "index.html", APP / "about.html", APP / "updates.html", APP / "roadmap.html", APP / "health.html"):
         sub_file(page, [(re.compile(r"LightKeeper v[\d.]+[a-z]? "), f"LightKeeper v{v} "),
                         (re.compile(r"LightKeeper [\d.]+[a-z]? · by"), f"LightKeeper {v} · by")])
     if check_shell_files():

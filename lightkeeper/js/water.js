@@ -1,17 +1,19 @@
 /** Water: NOAA tide/current stations, USGS gages and USACE dams in view; readings on click. */
 
-import { api } from './api.js?v=2.1.9';
-import { el, fmt, toast, panelSkeleton, onPanelChange, debounce, store, showProgress, hideProgress } from './ui.js?v=2.1.9';
-import { map, layers, poiIcon, viewportBbox } from './map.js?v=2.1.9';
-import { showDetail, poiRecord } from './detail.js?v=2.1.9';
-import { haversineMi } from './geo.js?v=2.1.9';
-import { getDistrict, districtAt } from './aids.js?v=2.1.9';
-import { timeChart, interpolateExtremes, parseTime } from './chart.js?v=2.1.9';
+import { api } from './api.js?v=2.2';
+import { el, fmt, toast, panelSkeleton, onPanelChange, debounce, store, showProgress, hideProgress } from './ui.js?v=2.2';
+import { map, layers, poiIcon, viewportBbox } from './map.js?v=2.2';
+import { showDetail, poiRecord } from './detail.js?v=2.2';
+import { haversineMi } from './geo.js?v=2.2';
+import { getDistrict, districtAt } from './aids.js?v=2.2';
+import { timeChart, interpolateExtremes, parseTime } from './chart.js?v=2.2';
 
 const TYPES = [['tide', 'Tides'], ['current', 'Currents'], ['gage', 'USGS gages'], ['dam', 'Dams']];
 const MIN_ZOOM = 7;
 const OUT_OF_RANGE = 'reading out of range';     // shown instead of an impossible reading (sanity limits)
-const DAM_MIN_ZOOM = 9;          // the Dams button: dam markers from regional zoom in (thousands of dams per district)
+const DAM_MIN_ZOOM = 9;
+const MAX_DAMS = 400;            // dams drawn at once (nearest the map centre); dense views stay smooth
+const markers = new Map();       // station id -> its marker, reused while it stays in view          // the Dams button: dam markers from regional zoom in (thousands of dams per district)
 const state = { types: new Set(store.get('waterTypes', ['tide', 'gage', 'dam'])), items: new Map(), listEl: null, active: false,
   hover: store.get('waterHover', false), dams: store.get('showDams', true) };
 
@@ -71,20 +73,31 @@ async function refresh() {
   const types = new Set(state.active || state.hover ? state.types : []);
   if (state.dams && zoom >= DAM_MIN_ZOOM) types.add('dam');
   if (zoom < MIN_ZOOM || !types.size) {
-    layers.water.clearLayers(); state.items.clear();
+    layers.water.clearLayers(); state.items.clear(); markers.clear();
     if (state.active) renderList([], 'Zoom in to load stations');
     return;
   }
   try {
     const data = await api.get('/api/water/stations', { bbox: viewportBbox(), types: Array.from(types).join(',') });
-    layers.water.clearLayers();
-    state.items.clear();
-    for (const poi of (data.items || []).filter((p) => p.kind !== 'dam' || inPickedDistrict(p))) {
+    // 2.2: keep markers that are still in view, add only new ones, and draw at most MAX_DAMS dams (nearest the centre
+    // first) so a dam-dense view stays smooth. Panning no longer rebuilds every marker.
+    const c = map.getCenter();
+    let list = (data.items || []).filter((p) => p.kind !== 'dam' || inPickedDistrict(p));
+    const dams = list.filter((p) => p.kind === 'dam');
+    if (dams.length > MAX_DAMS) {
+      const keep = new Set(dams.map((p) => [p, (p.lat - c.lat) ** 2 + (p.lon - c.lng) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, MAX_DAMS).map(([p]) => p));
+      list = list.filter((p) => p.kind !== 'dam' || keep.has(p));
+    }
+    const next = new Map(list.map((p) => [p.id, p]));
+    for (const [id, m] of markers) if (!next.has(id)) { layers.water.removeLayer(m); markers.delete(id); }
+    for (const poi of list) {
+      if (markers.has(poi.id)) continue;
       const m = L.marker([poi.lat, poi.lon], { icon: poiIcon(poi.kind), title: poi.name }).addTo(layers.water);
       m.bindTooltip(poi.name, { direction: 'top', offset: [0, -12] });
       m.on('click', () => open(poi));
-      state.items.set(poi.id, poi);
+      markers.set(poi.id, m);
     }
+    state.items = next;
     if (state.active) renderList(Array.from(state.items.values()));
     if (state.damsAsked && types.has('dam')) {
       state.damsAsked = false;
@@ -166,7 +179,7 @@ async function open(poi) {
       if (d.note) rec.facts.push(['Note', d.note]);
     } else if (poi.kind === 'dam') {
       const NA = 'No data available';
-      const live = ['pool_elevation_ft', 'tailwater_ft', 'inflow_cfs', 'outflow_cfs', 'storage_acft'].some((k) => d[k] != null);
+      const live = ['pool_elevation_ft', 'tailwater_ft', 'inflow_cfs', 'outflow_cfs', 'storage_acft', 'water_temp_f'].some((k) => d[k] != null);
       if (!live) {
         rec.facts.push(['Live data', NA], ['Operator office', d.office]);
       } else {
@@ -186,6 +199,7 @@ async function open(poi) {
           ['Difference', head],
           ['Flowing in', usbr && d.inflow_cfs == null && !bad.has('inflow_cfs') ? '' : cfs(d.inflow_cfs, 'inflow_cfs') + (d.inflow_cfs != null ? at('inflow_cfs') : '')],
           ['Storage', d.storage_acft != null ? `${fmt.int(d.storage_acft)} ac-ft${at('storage_acft')}` : none('storage_acft')],
+          ['Water temperature', d.water_temp_f != null ? `${Number(d.water_temp_f).toFixed(1)} °F${at('water_temp_f')}` : (bad.has('water_temp_f') ? OUT_OF_RANGE : '')],
           ['Operator office', d.office],
           ['Data source', usbr ? `Bureau of Reclamation${d.usbr_location?.name ? ` — ${d.usbr_location.name}` : ''}` : ''],
           ['Updated', d.updated ? fmt.ago(d.updated) : ''],
@@ -227,7 +241,7 @@ export async function openNearest(latlng, kind, label = kind) {
     const poi = { ...items[0], distance_mi: dist };
     if (dist > 40) toast(`No ${label} station close by — showing ${poi.name}, ${dist.toFixed(0)} mi away`, 'info', 5000);
     if (!state.items.has(poi.id)) {
-      L.marker([poi.lat, poi.lon], { icon: poiIcon(poi.kind), title: poi.name }).bindTooltip(poi.name, { direction: 'top', offset: [0, -12] }).on('click', () => open(poi)).addTo(layers.water);
+      markers.set(poi.id, L.marker([poi.lat, poi.lon], { icon: poiIcon(poi.kind), title: poi.name }).bindTooltip(poi.name, { direction: 'top', offset: [0, -12] }).on('click', () => open(poi)).addTo(layers.water));
       state.items.set(poi.id, poi);
     }
     await open(poi);
@@ -242,7 +256,7 @@ export async function waterTemp(latlng) {
     if (d.ok === false || !d.primary) { toast(d.error || 'No water temperature reading found anywhere nearby', 'warn', 5000); return; }
     const p = d.primary;
     if (d.note) toast(d.note, 'info', 6000);
-    showDetail({ title: p.station_name || 'Water temperature', kind: 'gage', subtitle: d.note || '', lat: p.lat, lon: p.lon, facts: [['Water temp', `${p.water_temp_f} °F (${p.water_temp_c} °C)`], ['Distance from here', fmt.mi(p.distance_mi)], ['Measured', p.time], ...((d.all || []).slice(1).map((s) => [`${s.source}`, `${s.water_temp_f} °F at ${s.station_name} (${fmt.mi(s.distance_mi)})`]))], source: p.source });
+    showDetail({ title: p.station_name || 'Water temperature', kind: 'gage', subtitle: d.note || '', lat: p.lat, lon: p.lon, facts: [['Water temp', `${p.water_temp_f} °F (${p.water_temp_c} °C)`], ['Distance from here', p.match === 'satellite' ? 'at this spot' : fmt.mi(p.distance_mi)], ['Match', d.match_note || ''], ['Water here', d.spot_water || ''], ['Measured', p.time ? `${fmt.ago(p.time)} (${p.time})` : ''], ...((d.all || []).slice(1).map((s) => [`${s.source}`, `${s.water_temp_f} °F at ${s.station_name} (${fmt.mi(s.distance_mi)})`]))], source: p.source });
   } catch (err) { toast(`Water temp: ${err.message}`, 'err'); } finally { hideProgress(); }
 }
 

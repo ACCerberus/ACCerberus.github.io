@@ -1,15 +1,15 @@
 /** The one detail card. Everything clickable on the map funnels into showDetail(). */
 
-import { $, el, esc, fmt, ICONS, toast, dialog } from './ui.js?v=2.1.9';
-import { photoUrl, satView } from './photo.js?v=2.1.9';
-import { lite, DESKTOP } from './netcheck.js?v=2.1.9';
-import { flyTo, map } from './map.js?v=2.1.9';
-import { api } from './api.js?v=2.1.9';
-import * as units from './units.js?v=2.1.9';
-import { layers, poiIcon, aidColor } from './map.js?v=2.1.9';
-import { loadedItems } from './poi.js?v=2.1.9';
-import { logForAid, ENABLED as DISCREP_ON } from './discrepancies.js?v=2.1.9';
-import { haversineNM } from './geo.js?v=2.1.9';
+import { $, el, esc, fmt, ICONS, toast, dialog } from './ui.js?v=2.2';
+import { photoUrl, satView } from './photo.js?v=2.2';
+import { lite, DESKTOP } from './netcheck.js?v=2.2';
+import { flyTo, map } from './map.js?v=2.2';
+import { api } from './api.js?v=2.2';
+import * as units from './units.js?v=2.2';
+import { layers, poiIcon, aidColor } from './map.js?v=2.2';
+import { loadedItems } from './poi.js?v=2.2';
+import { logForAid, ENABLED as DISCREP_ON } from './discrepancies.js?v=2.2';
+import { haversineNM } from './geo.js?v=2.2';
 
 const card = () => $('#detail');
 let current = null;
@@ -490,6 +490,13 @@ async function findNearestRamp(aid, steps, onStep) {
 function nearestRampTile(aid, onFound) {
   const t = liveTile(SVG.ramp, 'Nearest boat ramp', 'Searching 5 mi…');
   once(`ramp:${aid.objectid}`, async () => {
+    // 2.2: one look through the shipped map tiles (no network search); the stepped live search only where none are published.
+    const quick = await api.get('/api/poi/nearest-ramp', { lat: aid.latitude, lon: aid.longitude }).catch(() => null);
+    if (quick?.found && quick.found !== 'live') {
+      const r = quick.found.ramp;
+      return { ramp: { ...r, nm: haversineNM(aid.latitude, aid.longitude, r.lat, r.lon) }, mi: quick.found.mi, far: quick.found.mi > 25 };
+    }
+    if (quick?.found === null) return null;
     const near = await findNearestRamp(aid, RAMP_STEPS_MI, (mi) => t.progress(`Searching ${mi} mi…`));
     if (near) return near;
     toast(`No boat ramps within 25 mi of ${aid.aidname}. Searching farther out…`, 'info', 5000);
@@ -532,10 +539,12 @@ function weatherTile(aid) {
 /** Closest, most recent water temperature (USGS / NOAA / Open-Meteo), with distance when it is far. */
 function waterTempTile(aid) {
   const t = liveTile(SVG.temp, 'Water temp', 'Checking nearby gauges…');
-  once(`temp:${aid.objectid}`, () => api.get('/api/water/temp', { lat: aid.latitude.toFixed(4), lon: aid.longitude.toFixed(4) }, { timeoutMs: 15000 })).then((d) => {
+  once(`temp:${aid.objectid}`, () => api.get('/api/water/temp', { lat: aid.latitude.toFixed(4), lon: aid.longitude.toFixed(4), water: aid.waterway || '' }, { timeoutMs: 15000 })).then((d) => {
     const p = d?.primary;
     if (!p) { t.fail('No reading nearby'); return; }
-    t.done(`${p.water_temp_f} °F · ${p.water_temp_c} °C`, [`${p.station_name}, ${fmt.mi(p.distance_mi)}`, d.note].filter(Boolean).join(' · '), p.time);
+    // 2.2: where the reading is from, how well it fits this water, and how old it is.
+    const where = p.match === 'satellite' ? 'Satellite estimate' : `${p.station_name}, ${fmt.mi(p.distance_mi)}`;
+    t.done(`${p.water_temp_f} °F · ${p.water_temp_c} °C`, [where, d.match_note && p.match !== 'satellite' ? d.match_note : '', p.time ? fmt.ago(p.time) : '', d.note].filter(Boolean).join(' · '), p.time);
   }).catch(() => t.fail('Unavailable'));
   return t.tile;
 }

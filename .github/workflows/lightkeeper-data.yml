@@ -54,6 +54,13 @@ jobs:
           DISTRICTS: ${{ inputs.districts }}
         run: python tools/build_pois.py --districts "$DISTRICTS"
 
+      - name: Map tiles of places and dams, slim Light List files for the map
+        run: python tools/build_map_files.py
+
+      - name: Water-temperature gauges (USGS, weekly)
+        continue-on-error: true
+        run: python tools/build_wt_stations.py
+
       - name: Commit changes
         run: |
           git add lightkeeper/data

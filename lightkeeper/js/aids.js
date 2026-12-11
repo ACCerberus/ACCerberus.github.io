@@ -1,10 +1,10 @@
 /** Aids to Navigation: load from the backend, cluster on the map, list + select in the panel. */
 
-import { api } from './api.js?v=2.1.9';
-import { $, el, fmt, toast, panelSkeleton, debounce, setStatus, store } from './ui.js?v=2.1.9';
-import { map, layers, aidStyle, aidColor, flyTo, AID_COLORS } from './map.js?v=2.1.9';
-import { showDetail, aidRecord, hideDetail, currentDetail } from './detail.js?v=2.1.9';
-import { lite, whenChecked, DESKTOP } from './netcheck.js?v=2.1.9';
+import { api } from './api.js?v=2.2';
+import { $, el, fmt, toast, panelSkeleton, debounce, setStatus, store } from './ui.js?v=2.2';
+import { map, layers, aidStyle, aidColor, flyTo, AID_COLORS } from './map.js?v=2.2';
+import { showDetail, aidRecord, hideDetail, currentDetail } from './detail.js?v=2.2';
+import { lite, whenChecked, DESKTOP } from './netcheck.js?v=2.2';
 
 const TYPES = ['light', 'buoy', 'daybeacon', 'bridge'];
 const PAGE = 200;
@@ -97,6 +97,12 @@ export function init(view) {
   state.listEl = el('div', { class: 'list' });
   body.append(pills, tools, state.listEl);   // searching lives in the top bar (one search box for aids and places)
   map.on('moveend', debounce(() => { state.shown = PAGE; renderList(); }, 200));
+  layers.aids.on('mouseover', (e) => {
+    const m = e.layer;
+    if (!m?.options?.aidId || m.getTooltip()) return;
+    const aid = state.byId.get(m.options.aidId);
+    if (aid) m.bindTooltip(aid.aidname, { direction: 'top', offset: [0, -8] }).openTooltip();
+  });
   layers.aids.on('click', (e) => {
     const id = e.layer.options.aidId;
     // Trip planner picking (desktop: while the Trip panel is open; phone: after "Pick lights"): click adds/removes.
@@ -188,6 +194,9 @@ function drawLabels() {
 }
 const drawLabelsSoon = debounce(drawLabels, 120);
 
+// 2.2: each aid's marker is made once and reused when the district or type filter changes (no rebuild of 50,000
+// markers), and its name tooltip is attached the first time the pointer goes over it instead of up front.
+const markerCache = new Map();     // objectid -> circle marker
 function refreshMarkers() {
   layers.aids.clearLayers();
   state.markers.clear();
@@ -195,8 +204,14 @@ function refreshMarkers() {
   for (const aid of state.all) {
     if (!inDistrict(aid)) continue;
     if (!state.types.has(aid.aid_type) && !(aid.aid_type === 'other' && state.types.size === TYPES.length)) continue;
-    const m = L.circleMarker([aid.latitude, aid.longitude], { ...aidStyle(aid, state.selected.has(aid.objectid)), aidId: aid.objectid });
-    m.bindTooltip(aid.aidname, { direction: 'top', offset: [0, -8] });
+    let m = markerCache.get(aid.objectid);
+    const ll = m?.getLatLng();
+    if (!m || ll.lat !== aid.latitude || ll.lng !== aid.longitude) {
+      m = L.circleMarker([aid.latitude, aid.longitude], { ...aidStyle(aid, state.selected.has(aid.objectid)), aidId: aid.objectid });
+      markerCache.set(aid.objectid, m);
+    } else {
+      m.setStyle(aidStyle(aid, state.selected.has(aid.objectid)));
+    }
     state.markers.set(aid.objectid, m);
     markers.push(m);
   }

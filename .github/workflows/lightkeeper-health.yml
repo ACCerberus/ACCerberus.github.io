@@ -32,6 +32,9 @@ jobs:
       - name: Data stats for the Data health page
         if: always()
         run: python tools/build_stats.py
+      - name: Great Lakes satellite water temperature (NOAA GLSEA, daily)
+        if: always()
+        run: python tools/build_glsea.py || echo "GLSEA unavailable; keeping the previous file"
       - name: Score the newest monthly spot-check
         if: always()
         env:
@@ -40,7 +43,7 @@ jobs:
       - name: Save results
         if: always()
         run: |
-          git add lightkeeper/data/health.json lightkeeper/data/stats.json
+          git add lightkeeper/data/health.json lightkeeper/data/stats.json lightkeeper/data/glsea.json
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

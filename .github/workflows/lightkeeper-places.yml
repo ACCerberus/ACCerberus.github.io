@@ -45,9 +45,12 @@ jobs:
         run: python tools/check_known.py
       - name: Data stats for the Data health page
         run: python tools/build_stats.py
+      - name: Map tiles of places and dams
+        run: python tools/build_map_files.py
       - name: Commit changes
         run: |
-          git add lightkeeper/data/DISTRICT_*_Places.json lightkeeper/data/DISTRICT_*_Dams.json lightkeeper/data/manifest.json lightkeeper/data/stats.json
+          git add -A lightkeeper/data/tiles
+          git add lightkeeper/data/DISTRICT_*_Places.json lightkeeper/data/DISTRICT_*_Dams.json lightkeeper/data/manifest.json lightkeeper/data/stats.json lightkeeper/data/aids-map-D*.json
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

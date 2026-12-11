@@ -7,14 +7,15 @@
  *  fall back to the Bureau of Reclamation's RISE API. Impossible readings are dropped first (util.js READING_LIMITS).
  *  Reclamation's PN Hydromet (used by the desktop for Grand Coulee & co.) sends no CORS header, so it is desktop-only. */
 
-import { getJson, qs, overpass, nominatimGet } from './http.js?v=2.1.9';
-import { cached, idbSet, MIN, HOUR, DAY } from './store.js?v=2.1.9';
-import { nearestSaved } from './offline-store.js?v=2.1.9';
-import { validateCoords, haversineMi, inBbox, bboxAround, nearestK, nearest, toNumber, round, cToF, fToC, normalizePhone, todayIso, settle, METERS_PER_MILE, METERS_TO_FEET, inRange, cleanStageSeries, OUT_OF_RANGE } from './util.js?v=2.1.9';
-import { openMeteoGet, pointKey } from './weather.js?v=2.1.9';
-import * as ndbc from './ndbc.js?v=2.1.9';
-import { reverseGeocode } from './poi.js?v=2.1.9';
-import { staticJson, manifest, districts as districtList } from './aids.js?v=2.1.9';
+import { getJson, qs, overpass, nominatimGet } from './http.js?v=2.2';
+import { cached, idbSet, MIN, HOUR, DAY } from './store.js?v=2.2';
+import { nearestSaved } from './offline-store.js?v=2.2';
+import { validateCoords, haversineMi, inBbox, bboxAround, nearestK, nearest, toNumber, round, cToF, fToC, normalizePhone, todayIso, settle, METERS_PER_MILE, METERS_TO_FEET, inRange, cleanStageSeries, OUT_OF_RANGE } from './util.js?v=2.2';
+import { openMeteoGet, pointKey } from './weather.js?v=2.2';
+import * as ndbc from './ndbc.js?v=2.2';
+import { reverseGeocode } from './poi.js?v=2.2';
+import { staticJson, manifest, districts as districtList, nearestAidWaterway } from './aids.js?v=2.2';
+import { tileRecords } from './tiles.js?v=2.2';
 
 const NOAA_MDAPI = 'https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json';
 const NOAA_DATAGETTER = 'https://api.tidesandcurrents.noaa.gov/api/prod/datagetter';
@@ -47,7 +48,7 @@ const MARINE_DATUM = 'MSL (Open-Meteo backup)';
 const NOAA_PRODUCT_TYPE = { tide: 'tidepredictions', current: 'currentpredictions' };
 const NOAA_PREFIX = { tide: 'noaa', current: 'noaa-cur' };
 const OSM_NAME_TAGS = ['name', 'official_name', 'alt_name', 'loc_name', 'seamark:name'];
-const DAM_DETAIL_KEYS = ['pool_elevation_ft', 'tailwater_ft', 'inflow_cfs', 'outflow_cfs', 'storage_acft'];
+const DAM_DETAIL_KEYS = ['pool_elevation_ft', 'tailwater_ft', 'inflow_cfs', 'outflow_cfs', 'storage_acft', 'water_temp_f'];
 
 function poi(id, kind, name, lat, lon, source, { name_source = 'agency', address = '', phone = '', website = '', operator = '', tags = {}, quality = 'verified' } = {}) {
   return { id, kind, name, name_source, lat: round(Number(lat), 4), lon: round(Number(lon), 4), address, phone, website, operator, tags, quality, source };
@@ -478,6 +479,12 @@ async function nidDams(bbox) {
 
 async function damsInBbox(bbox) {
   const [s, w, n, e] = bbox;
+  // 2.2: the half-degree dam tiles around the view (a few KB each) instead of whole district files.
+  const fromTiles = await tileRecords('dams', bbox).catch(() => null);
+  if (fromTiles) {
+    for (const d of fromTiles) shippedDamById.set(d.id, d);
+    return fromTiles.filter((p) => inBbox(p.lat, p.lon, bbox));
+  }
   const all = await districtList().catch(() => []);
   const ids = all.filter((d) => (d.bounds || []).some(([W, S, E, N]) => !(e < W || w > E || n < S || s > N))).map((d) => d.id);
   const m = await manifest().catch(() => null);
@@ -532,6 +539,7 @@ function classifyCwms(name) {
   if (param.startsWith('flow-gen') || param.startsWith('flow-power') || param.includes('turbine')) return 'generation_cfs';
   if (param.startsWith('flow-out') || param.startsWith('flow-total') || param.includes('outflow') || param === 'flow-res out') return 'outflow_cfs';
   if (param.startsWith('flow-in') || param.includes('inflow')) return 'inflow_cfs';
+  if (param.startsWith('temp-water')) return 'water_temp_f';   // 2.2: reservoir water temperature
   return null;
 }
 function seriesRank(name) {
@@ -559,7 +567,7 @@ async function cwmsLatest(name, office) {
 
 /** Fill a dam detail with the newest CWMS readings of its matched project (best effort, ~10 s budget). */
 const FLOW_KEYS = new Set(['inflow_cfs', 'outflow_cfs', 'spill_cfs', 'generation_cfs']);
-const DAM_LABELS = { pool_elevation_ft: 'pool elevation', tailwater_ft: 'tailwater', inflow_cfs: 'inflow', outflow_cfs: 'outflow', storage_acft: 'storage', spill_cfs: 'spill', generation_cfs: 'generation' };
+const DAM_LABELS = { water_temp_f: 'water temperature', pool_elevation_ft: 'pool elevation', tailwater_ft: 'tailwater', inflow_cfs: 'inflow', outflow_cfs: 'outflow', storage_acft: 'storage', spill_cfs: 'spill', generation_cfs: 'generation' };
 const outOfRangeNote = (keys) => (keys.length ? `${keys.map((k) => DAM_LABELS[k]).join(', ')}: ${OUT_OF_RANGE}` : '');
 /** USACE readings first; when USACE has none for this dam, the Bureau of Reclamation's. */
 async function withCwms(detail, p) {
@@ -589,6 +597,7 @@ async function withUsace(detail, p) {
     const got = {}; const bad = new Set();
     for (const r of await Promise.all(jobs)) {
       if (r && FLOW_KEYS.has(r.key) && !inRange('flow_cfs', r.value)) { bad.add(r.key); continue; }   // another series answers
+      if (r && r.key === 'water_temp_f' && !inRange('water_temp_f', r.value)) { bad.add(r.key); continue; }
       if (r && (!got[r.key] || r.time > got[r.key].time)) got[r.key] = r;
     }
     if (!got.outflow_cfs && got.spill_cfs && got.generation_cfs) got.outflow_cfs = { value: got.spill_cfs.value + got.generation_cfs.value, time: got.spill_cfs.time };
@@ -612,7 +621,9 @@ async function withUsace(detail, p) {
 const RISE = 'https://data.usbr.gov/rise/api';
 const RISE_MATCH_MI = 3;
 const RISE_LOOKBACK_DAYS = 10;
-const RISE_PARAMS = { pool_elevation_ft: [1748, 2, 1834], storage_acft: [1739, 3], outflow_cfs: [1814, 1830, 18], inflow_cfs: [1749, 12] };
+const RISE_PARAMS = { pool_elevation_ft: [1748, 2, 1834], storage_acft: [1739, 3], outflow_cfs: [1814, 1830, 18], inflow_cfs: [1749, 12],
+  water_temp_f: [1492, 1652, 1773, 1772, 1777, 1775, 1774] };   // 2.2: reservoir water temperature (some ids are °C)
+const RISE_CELSIUS = new Set([1652, 1774, 1775, 1777]);
 const RISE_GROUPS = [1, 2, 10];
 const riseUrl = (path, params) => `${RISE}/${path}?${Object.entries(params).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map((x) => `${encodeURIComponent(k)}=${encodeURIComponent(x)}`)).join('&')}`;
 let riseList = null;
@@ -649,8 +660,9 @@ async function riseLatest(locationId, key) {
   const rank = new Map(RISE_PARAMS[key].map((pid, i) => [pid, i]));
   let best = null; let impossible = null;
   for (const row of data?.data || []) {
-    const a = row.attributes || {}; const v = toNumber(a.result);
+    const a = row.attributes || {}; let v = toNumber(a.result);
     if (v == null || !rank.has(a.parameterId)) continue;
+    if (key === 'water_temp_f') { if (RISE_CELSIUS.has(a.parameterId)) v = cToF(v); if (!inRange('water_temp_f', v)) { impossible ||= { value: null, time: a.dateTime }; continue; } }
     if (FLOW_KEYS.has(key) && !inRange('flow_cfs', v)) { impossible ||= { value: null, time: a.dateTime }; continue; }
     const cand = { value: v, time: a.dateTime || '', rank: rank.get(a.parameterId), pid: a.parameterId };
     if (!best || cand.time > best.time || (cand.time === best.time && cand.rank < best.rank)) best = cand;
@@ -775,9 +787,16 @@ async function usgsTempRing(lat, lon, radiusMi) {
   if (skipped.length) rec.skipped = skipped;
   return rec;
 }
+// 2.2: NOAA stations that actually have a water thermometer (data/wt-stations.json "noaa"), so the nearest real sensor
+// is asked instead of the nearest prediction-only tide stations.
+let noaaTempMemo = null;
+const noaaTempStations = () => (noaaTempMemo ||= staticJson('wt-stations.json', DAY)
+  .then((t) => (t?.noaa?.length ? t.noaa.map(([id, name, slat, slon]) => poi(`noaa:${id}`, 'tide', name, slat, slon, SOURCE_NOAA)) : null))
+  .catch(() => { noaaTempMemo = null; return null; }));
 async function noaaTempNear(lat, lon) {
   const skipped = [];
-  for (const p of nearestK(lat, lon, await noaaStations('tide'), TEMP_NOAA_MAX_MI, 3)) {
+  const sensors = await noaaTempStations();
+  for (const p of nearestK(lat, lon, sensors || await noaaStations('tide'), TEMP_NOAA_MAX_MI, 3)) {
     const [temp, when] = await noaaWaterTemp(noaaCode(p), todayIso());
     if (temp != null && !inRange('water_temp_f', temp)) { skipped.push(p.name); continue; }   // impossible: next station
     if (temp != null) return { ...tempRecord(SOURCE_NOAA, p, temp, when), ...(skipped.length ? { skipped } : {}) };
@@ -796,28 +815,189 @@ async function ndbcTempNear(lat, lon) {
     Math.round((s.water_c * 9 / 5 + 32) * 10) / 10, s.time);
 }
 
-export async function waterTempNear(lat, lon) {
+/* ── 2.2: better local water temperature ──
+   1. The weekly USGS list (data/wt-stations.json) replaces the slow area searches: one request reads the nearby gauges.
+   2. Same water first: a gauge on the same river or lake (by name), then the same river basin (USGS HUC8), beats a
+      closer gauge on other water. The spot's water comes from the aid card, the nearest aid's waterway or OSM.
+   3. Reservoir temperatures from the Army Corps (CWMS) and Reclamation (RISE) near dams.
+   4. On the Great Lakes, NOAA's daily satellite analysis (data/glsea.json) where no gauge or buoy is close.
+   Every reading carries its time; stale ones are dropped. */
+const WT_NEAR_MI = 60;
+const WT_FACTOR = { water: 0.35, basin: 0.6, reservoir: 0.6, other: 1, different: 1.6 };
+const RESERVOIR_MI = 25;          // a dam's forebay reading stands for its pool, which runs many miles upstream
+const RESERVOIR_MAX_AGE_H = 72;
+const GLSEA_EFF_MI = 6;
+const EARLY_EFF_MI = 6;               // a satellite reading counts like a gauge 6 mi away
+const GLSEA_MAX_AGE_MS = 4 * DAY;
+const WBD_URL = 'https://hydro.nationalmap.gov/arcgis/rest/services/wbd/MapServer/4/query';
+const WATER_STOP = new Set(['river', 'creek', 'lake', 'reservoir', 'the', 'of', 'and', 'pool', 'bay', 'sound', 'channel', 'canal', 'waterway', 'slough', 'r', 'cr', 'l']);
+const waterTokens = (name) => new Set(String(name || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !WATER_STOP.has(w)));
+// A lake or pool name only matches lake water, a river name only river water: "Lake Umatilla" (the Columbia's pool)
+// is not the Umatilla River.
+// Salt water (a sound, bay, strait, harbor...) never matches a river or creek gauge, even in the same basin.
+const waterKind = (name) => (/\b(sound|bay|strait|harbor|harbour|inlet|gulf|ocean|sea|estuary|lagoon|cove|passage)\b/i.test(name) ? 'sea'
+  : /\b(lake|reservoir|pool|pond|l)\b/i.test(name) ? 'lake' : /\b(river|creek|fork|branch|run|brook|slough|r|cr)\b/i.test(name) ? 'river' : '');
+function sameWater(a, b) {
+  const x = waterTokens(a); const y = waterTokens(b);
+  if (!x.size || !y.size) return null;                 // unknown
+  const ka = waterKind(a); const kb = waterKind(b);
+  if (ka && kb && ka !== kb) return false;
+  const sub = (p, q) => [...p].every((w) => q.has(w));
+  return sub(x, y) || sub(y, x);
+}
+
+let wtMemo = null;
+const wtStations = () => (wtMemo ||= staticJson('wt-stations.json', DAY)
+  .then((t) => (t?.rows || []).map(([site, name, lat, lon, huc8, water, live = 1]) => ({ site, name, lat, lon, huc8, water, live })))
+  .catch(() => { wtMemo = null; return null; }));
+
+async function hucAt(lat, lon) {
+  try {
+    const { value } = await cached(`huc8:${lat.toFixed(2)},${lon.toFixed(2)}`, 30 * DAY, async () => {
+      const d = await getJson(`${WBD_URL}?${qs({ geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', inSR: 4326, outFields: 'huc8,name', returnGeometry: 'false', f: 'json' })}`, { timeoutMs: 5000 });
+      const a = d?.features?.[0]?.attributes;
+      return { huc8: a?.huc8 || '', name: a?.name || '' };
+    });
+    return value || { huc8: '', name: '' };
+  } catch { return { huc8: '', name: '' }; }
+}
+
+/** The water at a spot: the caller's (aid card), else the nearest aid's waterway within 3 mi, else OpenStreetMap's. */
+async function waterAt(lat, lon, given) {
+  if (given) return given;
+  const aidWater = nearestAidWaterway(lat, lon, 3);
+  if (aidWater) return aidWater;
+  const geo = await Promise.race([reverseGeocode(lat, lon), new Promise((r) => setTimeout(() => r(null), 3000))]);
+  return geo?.water || '';
+}
+
+async function usgsListTemps(lat, lon, spot) {
+  const list = await wtStations();
+  if (!list) return null;                                  // no list: the caller uses the old area search
+  // Gauges that reported when the list was built first (many listed sites are down for the season).
+  const near = list.map((x) => ({ ...x, d: haversineMi(lat, lon, x.lat, x.lon) })).filter((x) => x.d <= WT_NEAR_MI)
+    .sort((a, b) => (b.live - a.live) || (a.d - b.d));
+  const pick = near.slice(0, 12);
+  for (const x of near.slice(12)) if (pick.length < 20 && x.live && ((spot.huc8 && x.huc8 === spot.huc8) || sameWater(spot.water, x.water))) pick.push(x);
+  if (!pick.length) return [];
+  const meta = new Map(pick.map((x) => [x.site, x]));
+  const ids = pick.map((x) => x.site).join(',');
+  const parsed = parseUsgs(await usgsFetch(`usgs:temp:${ids}:PT6H`, usgsUrl({ sites: ids, parameterCd: P_TEMP, period: 'PT6H' })));
+  const out = [];
+  for (const site of Object.values(parsed)) {
+    if (!site.latest[P_TEMP] || !(site.latest[P_TEMP][0] > -999)) continue;
+    const g = usgsPoi(site);
+    if (g.tags.water_temp_f == null) continue;               // impossible value dropped
+    const m = meta.get(site.site) || {};
+    const rec = tempRecord(SOURCE_USGS, { ...g, distance_mi: round(haversineMi(lat, lon, g.lat, g.lon), 1) }, g.tags.water_temp_f, g.tags.times?.water_temp_f || '');
+    rec.water = m.water || '';
+    rec.huc8 = m.huc8 || '';
+    out.push(rec);
+  }
+  return out;
+}
+
+async function reservoirTempNear(lat, lon) {
+  const here = { lat, lon, name: '' };
+  const jobs = [];
+  const cw = (await cwmsProjects()).map((c) => ({ ...c, mi: haversineMi(lat, lon, c.lat, c.lon) })).filter((c) => c.mi <= RESERVOIR_MI).sort((a, b) => a.mi - b.mi)[0];
+  if (cw) {
+    jobs.push(withUsace({}, { ...here, lat: cw.lat, lon: cw.lon, name: cw.n || '' }).then((d) => (d?.water_temp_f != null
+      ? { rec: tempRecord('USACE CWMS (reservoir)', { id: `cwms:${cw.o}:${cw.c}`, name: `${cw.n || cw.c} (Army Corps)`, lat: cw.lat, lon: cw.lon, distance_mi: round(cw.mi, 1) }, round(d.water_temp_f, 1), d.updated || '') }
+      : null)).catch(() => null));
+  }
+  const rl = (await riseLocations()).map((r) => ({ ...r, mi: haversineMi(lat, lon, r.lat, r.lon) })).filter((r) => r.mi <= RESERVOIR_MI).sort((a, b) => a.mi - b.mi)[0];
+  if (rl) {
+    jobs.push(riseLatest(rl.id, 'water_temp_f').then((r) => (r?.value != null
+      ? { rec: tempRecord('Bureau of Reclamation (reservoir)', { id: `rise:${rl.id}`, name: rl.name, lat: rl.lat, lon: rl.lon, distance_mi: round(rl.mi, 1) }, round(r.value, 1), r.time) }
+      : null)).catch(() => null));
+  }
+  const got = (await Promise.all(jobs)).filter(Boolean).map((x) => x.rec)
+    .filter((r) => r.time && Date.now() - Date.parse(r.time) <= RESERVOIR_MAX_AGE_H * HOUR);
+  got.forEach((r) => { r.reservoir = true; });
+  return got;
+}
+
+let glseaMemo = null;
+const inGreatLakes = (lat, lon) => lat > 38.8 && lat < 50.7 && lon > -92.5 && lon < -75.8;
+async function glseaTempAt(lat, lon) {
+  if (!inGreatLakes(lat, lon)) return null;
+  const g = await (glseaMemo ||= staticJson('glsea.json', 6 * HOUR).catch(() => { glseaMemo = null; return null; }));
+  if (!g?.t10 || Date.now() - Date.parse(g.time) > GLSEA_MAX_AGE_MS) return null;
+  const r0 = Math.round((lat - g.lat0) / g.dlat); const c0 = Math.round((lon - g.lon0) / g.dlon);
+  let best = null;
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {      // the shoreline is ragged at ~8 km cells
+    const r = r0 + dr; const c = c0 + dc;
+    if (r < 0 || c < 0 || r >= g.rows || c >= g.cols) continue;
+    const v = g.t10[r * g.cols + c];
+    if (v != null && (!best || dr * dr + dc * dc < best.d)) best = { v, d: dr * dr + dc * dc };
+  }
+  if (!best) return null;
+  const rec = tempRecord('NOAA GLERL satellite (GLSEA)', { id: 'glsea', name: 'Great Lakes satellite analysis', lat: round(lat, 4), lon: round(lon, 4), distance_mi: 0 }, round(cToF(best.v / 10), 1), g.time);
+  rec.satellite = true;
+  return rec;
+}
+
+/** How well a reading fits the spot: same water, same basin, reservoir, other water or unknown. */
+function matchOf(rec, spot) {
+  if (rec.satellite) return 'satellite';
+  if (rec.reservoir) return 'reservoir';
+  const same = rec.water ? sameWater(spot.water, rec.water) : null;
+  if (same) return 'water';
+  // A river's pool (a lake) shares its basin, but salt water and a creek don't, whatever the basin says.
+  if (waterKind(spot.water) === 'sea' && rec.water && waterKind(rec.water) !== 'sea' && rec.distance_mi > 3) return 'different';
+  if (spot.huc8 && rec.huc8 && rec.huc8 === spot.huc8) return 'basin';
+  if (same === false && rec.distance_mi > 3) return 'different';
+  return 'other';
+}
+const effMi = (rec) => (rec.match === 'satellite' ? GLSEA_EFF_MI : rec.distance_mi * (WT_FACTOR[rec.match] ?? 1));
+const MATCH_NOTE = {
+  water: (r) => `same water (${r.water})`, basin: () => 'same river basin', reservoir: () => 'reservoir reading',
+  satellite: () => 'satellite estimate of the lake surface', different: (r) => `different water${r.water ? ` (${r.water})` : ''}`,
+};
+
+export async function waterTempNear(lat, lon, givenWater = '') {
   if (!validateCoords(lat, lon)) return { ok: false, error: 'Invalid coordinates', all: [] };
   const found = [];
-  let usgsPending = TEMP_RINGS_MI.length;
+  let usgsPending = 0;
   const keep = (rec) => { if (rec && !found.some((f) => f.station_id === rec.station_id)) found.push(rec); };
+  const keepAll = (recs) => (recs || []).forEach(keep);
+  // The spot's water name and basin are looked up while the other sources already run.
+  const spotReady = Promise.all([waterAt(lat, lon, givenWater).catch(() => ''), hucAt(lat, lon)]);
+  const listed = spotReady.then(([w, b]) => usgsListTemps(lat, lon, { water: w, huc8: b.huc8 })).catch(() => null);
   const jobs = [
-    ...TEMP_RINGS_MI.map((r) => usgsTempRing(lat, lon, r).then(keep).catch(() => {}).finally(() => { usgsPending -= 1; })),
+    listed.then(async (recs) => {
+      if (recs) return keepAll(recs);
+      usgsPending = TEMP_RINGS_MI.length;                  // no station list: the 2.1 area searches
+      await Promise.all(TEMP_RINGS_MI.map((r) => usgsTempRing(lat, lon, r).then(keep).catch(() => {}).finally(() => { usgsPending -= 1; })));
+    }),
     noaaTempNear(lat, lon).then(keep).catch(() => {}),
     ndbcTempNear(lat, lon).then(keep).catch(() => {}),
+    // Reservoir readings may take a while on a first visit (dam catalogs); they don't hold up the answer past 6 s.
+    Promise.race([reservoirTempNear(lat, lon).then(keepAll), new Promise((r) => setTimeout(r, 6000))]).catch(() => {}),
+    glseaTempAt(lat, lon).then(keep).catch(() => {}),
   ];
-  // Answer as soon as a reading within the first ring is in hand, or when everything settles, or at the deadline.
-  // Searches still running keep going in the background and seed the cache for the next visit.
+  // Answer once everything settled, at the deadline, or as soon as the gauge list has answered and a reading is
+  // effectively within EARLY_EFF_MI (a satellite reading counts as 6 mi): slower far sources can't beat it.
+  let usgsDone = false;
+  listed.finally(() => { usgsDone = true; });
   await new Promise((done) => {
-    const all = Promise.all(jobs).then(done);
-    const timer = setTimeout(done, TEMP_DEADLINE_MS);
-    const tick = setInterval(() => { if (found.some((f) => f.distance_mi <= TEMP_RINGS_MI[0])) done(); }, 100);
-    all.finally(() => { clearTimeout(timer); clearInterval(tick); });
-    setTimeout(() => clearInterval(tick), TEMP_DEADLINE_MS);
+    const stop = () => { clearTimeout(timer); clearInterval(tick); done(); };
+    const timer = setTimeout(stop, TEMP_DEADLINE_MS);
+    const tick = setInterval(() => { if (usgsDone && found.some((f) => (f.satellite ? GLSEA_EFF_MI : f.distance_mi) <= EARLY_EFF_MI)) stop(); }, 100);
+    Promise.all(jobs).then(stop);
   });
-  found.sort((x, y) => x.distance_mi - y.distance_mi);
-  const nearestRec = found[0] || null;
-  const result = await waterTempAnswer(lat, lon, found, nearestRec, usgsPending);
+  const [water, basin] = await Promise.race([spotReady, new Promise((r) => setTimeout(() => r(['', { huc8: '', name: '' }]), 500))]);
+  const spot = { water, huc8: basin.huc8 };
+  for (const f of found) f.match = matchOf(f, spot);
+  found.sort((x, y) => effMi(x) - effMi(y) || x.distance_mi - y.distance_mi);
+  const best = found[0] || null;
+  const result = await waterTempAnswer(lat, lon, found, best, usgsPending, effMi);
+  if (result.ok && result.primary && !result.offline_saved) {
+    result.spot_water = water || basin.name || '';
+    const why = MATCH_NOTE[result.primary.match]?.(result.primary);
+    if (why) result.match_note = why;
+  }
   const skipped = [...new Set(found.filter((f) => result.primary && (f === result.primary || f.distance_mi <= result.primary.distance_mi)).flatMap((f) => f.skipped || []))].sort();
   if (skipped.length && result.ok && !result.offline_saved) {
     result.out_of_range = skipped;
@@ -825,7 +1005,7 @@ export async function waterTempNear(lat, lon) {
   }
   return result;
 }
-async function waterTempAnswer(lat, lon, found, nearestRec, usgsPending) {
+async function waterTempAnswer(lat, lon, found, nearestRec, usgsPending, eff = (r) => r.distance_mi) {
   // A reading saved for offline use near here beats a far one (or none): use it when it's closer.
   if (!nearestRec || nearestRec.distance_mi > WATER_TEMP_RADIUS_MI) {
     const saved = await nearestSaved('temp', lat, lon, 40);
@@ -834,7 +1014,7 @@ async function waterTempAnswer(lat, lon, found, nearestRec, usgsPending) {
       return { ...saved.value, offline_saved: true, note: [saved.value.note, `Saved reading${navigator.onLine ? '' : ' (offline)'}`].filter(Boolean).join(' · ') };
     }
   }
-  if (nearestRec && nearestRec.distance_mi <= WATER_TEMP_RADIUS_MI) {
+  if (nearestRec && eff(nearestRec) <= WATER_TEMP_RADIUS_MI) {
     return { ok: true, primary: nearestRec, all: found, nearest_mi: nearestRec.distance_mi, note: null };
   }
   let marine = null;

@@ -1,5 +1,38 @@
 [
   {
+    "version": "2.2",
+    "date": "2026-12-10",
+    "title": "Faster maps and better water temperatures",
+    "summary": "Version 2.2 — 10 changes since 2.1.9.",
+    "changes": [
+      "Faster boat ramps, hotels, parks and dams: the map now loads small map tiles (about 30 miles across) for the area on screen instead of a whole district file (up to 5 MB) every time you pan. Places listed in two districts are stored once, and the duplicate check no longer runs on every move.",
+      "Faster start: the map loads a lighter Light List file with only what the map and list need (about half the size to read). The full aid details load the first time you open an aid card in that district. The startup sort of 50,000 names is gone, and aid markers are made once and reused when you change the district or aid types.",
+      "Aid cards find the nearest boat ramp in one step from the map tiles instead of up to seven widening online searches, so the tile fills in at once.",
+      "Dams: at most 400 dam markers are drawn at once (nearest the center of the map first), and markers still in view are kept when you pan instead of being redrawn.",
+      "More accurate water temperature: a reading from the same river or lake now beats a closer gauge on different water, then one in the same river basin. The aid card uses the aid's own waterway, and other spots use the nearest aid's waterway or OpenStreetMap. Every reading shows where it is from, how well it matches the water and how old it is.",
+      "Reservoir water temperatures from the Army Corps (CWMS) and the Bureau of Reclamation, both as a water temperature source near dams and on dam cards.",
+      "Great Lakes: where no gauge or buoy is close, the water temperature comes from NOAA's daily satellite analysis of the lake surface (GLSEA), labeled as a satellite estimate.",
+      "Water temperature answers faster and finds real sensors: a weekly list of about 3,100 USGS gauges that report water temperature replaces the slow area searches (7 to 40 seconds), gauges that are currently reporting are tried first, and NOAA's own list of the about 240 tide stations that have a water thermometer replaces asking the nearest tide stations (most of which only have predictions). Salt water such as Puget Sound or Chesapeake Bay is never matched to a creek gauge.",
+      "Saving a district for offline also saves its map tiles, so places and dams load offline the same way.",
+      "Behind the scenes: the daily data source check tries a failed source once more five minutes later, and only reports a failure when a needed source is down two days in a row (a one-day outage at NOAA or Open-Meteo no longer counts as broken)."
+    ],
+    "known_issues": [
+      "Small dams that neither the Army Corps nor the Bureau of Reclamation runs show only their name and location (no release or water-level data).",
+      "Some phone numbers come from OpenStreetMap and may be out of date; add a Google Places key in Settings to verify against Google.",
+      "NOAA chart comparisons on aid cards can be missing for a week when NOAA's chart service is down; the previous week's results are kept.",
+      "Same-water matching depends on names: a gauge named after a different stretch of the same river (for example a pool name like Lake Umatilla on the Columbia) is matched by river basin instead."
+    ],
+    "todo": [
+      "Turn on the Windows app download on this site.",
+      "Field check: spot-check aids you know (FDR Lake, Snake, Columbia) for the right nearest ramp, ramp names, phone numbers, hotels and closed ramps.",
+      "Confirm CG sector and district on aid cards, and the 24-hour numbers (find Mobile and Ohio Valley).",
+      "Trip planner: compare auto plans against one or two real trips (day splits, launch/recovery ramps, lodging).",
+      "Add a Google Places key and verify every ramp, hotel and park against Google.",
+      "Test on a real phone (one-tap aids, scrolling card, map-only zoom, Center) and on a work PC network.",
+      "Check dam cards you know for correct pool, tailwater and release status."
+    ]
+  },
+  {
     "version": "2.1.9",
     "date": "2026-11-02",
     "title": "Checked against more sources",

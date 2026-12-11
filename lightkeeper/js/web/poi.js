@@ -7,10 +7,11 @@
  *  7 days, reverse geocodes forever, assembled place lists 5 minutes.
  */
 
-import { getJson, qs, overpass, nominatimGet } from './http.js?v=2.1.9';
-import { cached, idbGet, idbSet, DAY, MIN } from './store.js?v=2.1.9';
-import { districts as districtList, manifest, staticJson } from './aids.js?v=2.1.9';
-import { haversineMi, isInUs, validateCoords, normalizePhone, first, formatAddress, METERS_PER_MILE } from './util.js?v=2.1.9';
+import { getJson, qs, overpass, nominatimGet } from './http.js?v=2.2';
+import { cached, idbGet, idbSet, DAY, MIN } from './store.js?v=2.2';
+import { districts as districtList, manifest, staticJson } from './aids.js?v=2.2';
+import { haversineMi, isInUs, validateCoords, normalizePhone, first, formatAddress, METERS_PER_MILE } from './util.js?v=2.2';
+import { tileRecords } from './tiles.js?v=2.2';
 
 const SOURCE_OSM = 'OpenStreetMap';
 const SOURCE_NOMINATIM = 'Nominatim';
@@ -408,8 +409,15 @@ async function shippedDistrict(id) {
   }
   return shippedMemo.get(id);
 }
-/** Pre-crawled places of every district whose bounds contain the point ([] when none are published yet). */
-async function shippedPlaces(lat, lon) {
+/** Pre-crawled places around a point: the map tiles covering the circle (2.2), else every district file whose bounds
+ *  contain the point ([] when none are published yet). */
+const boxAround = (lat, lon, radiusM) => {
+  const dLat = radiusM / 111320; const dLon = dLat / Math.max(0.2, Math.cos(lat * Math.PI / 180));
+  return [lat - dLat, lon - dLon, lat + dLat, lon + dLon];
+};
+async function shippedPlaces(lat, lon, radiusM) {
+  const fromTiles = await tileRecords('places', boxAround(lat, lon, radiusM)).catch(() => null);
+  if (fromTiles) return fromTiles;
   const all = await districtList().catch(() => []);
   const ids = all.filter((d) => (d.bounds || []).some(([w, s, e, n]) => lon >= w && lon <= e && lat >= s && lat <= n)).map((d) => d.id);
   return (await Promise.all(ids.map(shippedDistrict))).flat();
@@ -571,11 +579,12 @@ function firstNonEmpty(sources, budgetMs, graceMs) {
  */
 async function gather({ kinds, lat, lon, radiusM, liveKey, live, pick }) {
   const fromLive = (v) => rank((pick(v) || []).filter((r) => kinds.includes(r.kind)));
-  const shipped = rank(withinRadius(await shippedPlaces(lat, lon), lat, lon, radiusM).filter((r) => kinds.includes(r.kind)));
+  const shipped = rank(withinRadius((await shippedPlaces(lat, lon, radiusM)).filter((r) => kinds.includes(r.kind)), lat, lon, radiusM));
   const cachedLive = await idbGet(liveKey);
   const liveFresh = Boolean(cachedLive && Date.now() - cachedLive.at < LIVE_TTL);
-  // The weekly district file is complete (built from OpenStreetMap state files): no need to ask the busy live servers.
-  if (shipped.length) return rank(dedup(shipped.concat(cachedLive ? fromLive(cachedLive.value) : [])));
+  // The weekly files are complete (built from OpenStreetMap state files) and de-duplicated when built: no need to ask the
+  // busy live servers, and no client-side dedup unless an older live answer is merged in.
+  if (shipped.length) return cachedLive ? rank(dedup(shipped.concat(fromLive(cachedLive.value)))) : shipped;
   const livePromise = liveFresh ? null : startLive(liveKey, live);
   if (liveFresh) return fromLive(cachedLive.value);
 
@@ -604,6 +613,24 @@ export async function fetchRamps(lat, lon, radiusM) {
   const items = await gather({ kinds: RAMP_KINDS, lat, lon, radiusM: r, liveKey: `live:${cacheKey('ramps+parks', lat, lon, r)}`, live: () => liveRampsAndParks(lat, lon, r), pick: (v) => v?.ramps });
   return items.slice(0, MAX_LAUNCHES_TOTAL);
 }
+/** Nearest boat ramp or marina to a point from the shipped tiles, searching outward to maxMi in one step.
+ *  Returns {ramp, mi} | null, or undefined when tiles aren't published (the caller then searches live). */
+export async function nearestRamp(lat, lon, maxMi = 124) {
+  for (const mi of [10, 25, 60, maxMi]) {
+    const recs = await tileRecords('places', boxAround(lat, lon, mi * METERS_PER_MILE)).catch(() => null);
+    if (!recs) return undefined;
+    let best = null; let bestD = mi;
+    for (const r of recs) {
+      if (!RAMP_KINDS.includes(r.kind)) continue;
+      const d = haversineMi(lat, lon, r.lat, r.lon);
+      if (d <= bestD) { best = r; bestD = d; }
+    }
+    if (best) return { ramp: { ...best, distance_mi: Math.round(bestD * 10) / 10 }, mi };
+    if (mi >= maxMi) break;
+  }
+  return null;
+}
+
 export async function fetchParks(lat, lon, radiusM) {
   const r = clamp(radiusM ?? LAUNCH_RADIUS[1], LAUNCH_RADIUS);
   const items = await gather({ kinds: ['park', 'campground'], lat, lon, radiusM: r, liveKey: `live:${cacheKey('ramps+parks', lat, lon, r)}`, live: () => liveRampsAndParks(lat, lon, r), pick: (v) => v?.parks });

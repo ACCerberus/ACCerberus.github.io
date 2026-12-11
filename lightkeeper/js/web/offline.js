@@ -6,14 +6,15 @@
  *  water temperature. Cards fall back to these (with their age) when there's no signal. Map tiles are not downloaded in
  *  bulk (the public tile servers don't allow it); areas already viewed stay cached by the service worker. */
 
-import { staticJson, loadDistrict, districts as districtList } from './aids.js?v=2.1.9';
-import { idbGet, idbSet } from './store.js?v=2.1.9';
-import { haversineMi, todayIso } from './util.js?v=2.1.9';
-import { getForecast, nearestObservation } from './weather.js?v=2.1.9';
-import { waterTempNear, prefetchTides, tideStations } from './water.js?v=2.1.9';
-import { saveReading, savedAgo } from './offline-store.js?v=2.1.9';
-import { chartTileUrls, setCharts, chartsOn } from '../map.js?v=2.1.9';
-import { toast } from '../ui.js?v=2.1.9';
+import { staticJson, loadDistrict, districts as districtList } from './aids.js?v=2.2';
+import { idbGet, idbSet } from './store.js?v=2.2';
+import { tilesInBounds } from './tiles.js?v=2.2';
+import { haversineMi, todayIso } from './util.js?v=2.2';
+import { getForecast, nearestObservation } from './weather.js?v=2.2';
+import { waterTempNear, prefetchTides, tideStations } from './water.js?v=2.2';
+import { saveReading, savedAgo } from './offline-store.js?v=2.2';
+import { chartTileUrls, setCharts, chartsOn } from '../map.js?v=2.2';
+import { toast } from '../ui.js?v=2.2';
 
 const CELL_DEG = 0.5;
 const MAX_CELLS = 60;
@@ -97,10 +98,17 @@ export async function saveDistrict(id, onProgress = () => {}) {
   if (!navigator.onLine) throw new Error('No connection right now - connect first, then save');
   const persisted = await navigator.storage?.persist?.().catch(() => false);
   onProgress('Saving the district data', 0.02);
-  const name = (await districtList().catch(() => []))?.find?.((d) => d.id === id)?.name || `D${id}`;
+  const district = (await districtList().catch(() => []))?.find?.((d) => d.id === id);
+  const name = district?.name || `D${id}`;
   const aids = await loadDistrict(id);
   const man = await staticJson('manifest.json', 0, { fresh: true }).catch(() => null);
   const placeFiles = [man?.places?.[id]?.file, man?.dams?.[id]?.file].filter(Boolean);   // ramps, hotels, parks, dams
+  // 2.2: the map reads small tiles; save the district's tiles too so places and dams load offline the same way.
+  const tileFiles = district?.bounds ? (await Promise.all(['places', 'dams'].map((k) => tilesInBounds(k, district.bounds).catch(() => [])))).flat() : [];
+  if (tileFiles.length) {
+    onProgress(`Saving map tiles (${tileFiles.length})`, 0.04);
+    await pool(['tiles/index.json', ...tileFiles], 6, (f) => staticJson(f, 0, { fresh: true }).catch(() => null));
+  }
   for (const f of ['districts.json', 'stations-tide.json', 'stations-current.json', `bnm-D${id}.json`, 'ndbc-latest.json', 'cwms-dams.json', ...placeFiles]) {
     await staticJson(f, 0, { fresh: true }).catch(() => null);
   }

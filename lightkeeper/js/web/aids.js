@@ -1,20 +1,23 @@
 /** Light List in the browser: static per-district tables built by tools/build_aids.py, loaded lazily,
  *  kept in memory and mirrored in IndexedDB so the app keeps working offline. */
 
-import { idbGet, idbSet } from './store.js?v=2.1.9';
-import { parseBbox } from './util.js?v=2.1.9';
+import { idbGet, idbSet } from './store.js?v=2.2';
+import { parseBbox } from './util.js?v=2.2';
 
 const DATA_URL = new URL('../../data/', import.meta.url);
 const SLIM = ['objectid', 'lightlistnumber', 'aidname', 'latitude', 'longitude', 'aid_type', 'characteristics', 'waterway', 'district_id', 'color'];
 const AID_TYPES = new Set(['light', 'buoy', 'daybeacon', 'bridge', 'other']);
 
-const state = { manifest: null, districts: null, tables: new Map(), loading: new Map(), byId: new Map() };
+const state = { manifest: null, districts: null, tables: new Map(), loading: new Map(), byId: new Map(),
+  mapTables: new Map(), mapLoading: new Map(), mapById: new Map() };
 
 async function fetchData(name, fresh = false) {
   // fresh: straight from the server, past the service worker's saved copy (the BNM Refresh button)
   const url = new URL(name, DATA_URL);
   if (fresh) url.searchParams.set('fresh', Date.now());
-  const resp = await fetch(url, { cache: 'no-cache' });
+  // Map tiles may come from the browser cache (they change weekly at most); everything else is revalidated.
+  const tile = !fresh && /^tiles\/[pd]-?\d/.test(name);
+  const resp = await fetch(url, { cache: tile ? 'default' : 'no-cache' });
   if (!resp.ok) throw new Error(`${name}: HTTP ${resp.status}`);
   return resp.json();
 }
@@ -84,18 +87,47 @@ export async function loadDistrict(id) {
   return p;
 }
 
+/** Aids of one district for the map and list (2.2): aids-map-D<id>.json holds only the 10 fields they use (about
+ *  half the size to download and read). The full record is loaded when a card needs it. Falls back to the full file. */
+export async function loadMapDistrict(id) {
+  if (state.mapTables.has(id)) return state.mapTables.get(id);
+  if (state.tables.has(id)) return state.tables.get(id);
+  if (state.mapLoading.has(id)) return state.mapLoading.get(id);
+  const p = (async () => {
+    const m = await manifest().catch(() => null);
+    const key = `aidsmap:D${id}`;
+    const hit = await idbGet(key);
+    let table = hit && (!m || hit.value?.built_at === m.built_at) ? hit.value.table : null;
+    if (!table) {
+      try {
+        table = await fetchData(`aids-map-D${id}.json`);
+        await idbSet(key, { built_at: m?.built_at || '', table });
+      } catch (err) {
+        if (hit) table = hit.value.table;
+        else return loadDistrict(id);              // no map file (older build, or offline with only the full table saved)
+      }
+    }
+    const aids = expand(table);
+    for (const a of aids) state.mapById.set(a.objectid, a);
+    state.mapTables.set(id, aids);
+    return aids;
+  })().finally(() => state.mapLoading.delete(id));
+  state.mapLoading.set(id, p);
+  return p;
+}
+
 async function loadMany(ids) {
-  const missing = ids.filter((id) => !state.tables.has(id));
+  const missing = ids.filter((id) => !state.mapTables.has(id) && !state.tables.has(id));
   if (missing.length) {
     let done = 0;
     emit({ text: `Loading Light List — ${missing.length} district file${missing.length > 1 ? 's' : ''}…`, fraction: 0 });
-    await Promise.all(missing.map((id) => loadDistrict(id).then(() => {
+    await Promise.all(missing.map((id) => loadMapDistrict(id).then(() => {
       done += 1;
       emit({ text: `Loading Light List — D${id} ready (${done}/${missing.length})`, fraction: done / missing.length });
     }).catch((err) => { console.warn(`[lightkeeper] D${id} unavailable:`, err.message); done += 1; })));
     emit({ done: true });
   }
-  return ids.flatMap((id) => state.tables.get(id) || []);
+  return ids.flatMap((id) => state.mapTables.get(id) || state.tables.get(id) || []);
 }
 
 const slim = (a) => { const o = {}; for (const k of SLIM) o[k] = a[k]; return o; };
@@ -124,7 +156,9 @@ export async function query(params = {}) {
   const q = norm(params.q).slice(0, 200);
   if (q) rows = rows.filter((a) => anyMatch(a, q));
   const total = rows.length;
-  rows = rows.slice().sort((a, b) => (q ? Number(!nameLlMatch(a, q)) - Number(!nameLlMatch(b, q)) : 0) || a.aidname.localeCompare(b.aidname));
+  // Sorting 50,000 names is only worth it for a search or a page of results; the whole-map load takes them as they are.
+  const limitAll = !q && !Number(params.offset) && Number(params.limit) >= total;
+  if (!limitAll) rows = rows.slice().sort((a, b) => (q ? Number(!nameLlMatch(a, q)) - Number(!nameLlMatch(b, q)) : 0) || a.aidname.localeCompare(b.aidname));
   const offset = Math.max(0, Number(params.offset) || 0);
   const limit = Math.min(100000, Math.max(1, Number(params.limit) || 3000));
   return { aids: rows.slice(offset, offset + limit).map(slim), total };
@@ -134,12 +168,28 @@ export async function query(params = {}) {
 export async function getAid(objectid) {
   const id = Number(objectid);
   if (state.byId.has(id)) return state.byId.get(id);
+  const known = state.mapById.get(id);            // the map record says which district's full file to read
+  if (known?.district_id) { await loadDistrict(known.district_id).catch(() => null); if (state.byId.has(id)) return state.byId.get(id); }
   const all = await districts();
   await loadMany(all.map((d) => d.id));
   return state.byId.get(id) || null;
 }
 
-export function loadedCount() { let n = 0; for (const t of state.tables.values()) n += t.length; return n; }
+/** Waterway of the nearest loaded aid within maxMi ("Columbia River", "Lake Umatilla"), or '' — water-temp matching. */
+export function nearestAidWaterway(lat, lon, maxMi = 3) {
+  const dLat = maxMi / 69; const dLon = dLat / Math.max(0.2, Math.cos(lat * Math.PI / 180));
+  let best = ''; let bestD = Infinity;
+  for (const t of [...state.mapTables.values(), ...state.tables.values()]) {
+    for (const a of t) {
+      if (!a.waterway || Math.abs(a.latitude - lat) > dLat || Math.abs(a.longitude - lon) > dLon) continue;
+      const d = (a.latitude - lat) ** 2 + ((a.longitude - lon) * Math.cos(lat * Math.PI / 180)) ** 2;
+      if (d < bestD) { bestD = d; best = a.waterway; }
+    }
+  }
+  return best;
+}
+
+export function loadedCount() { let n = 0; for (const [id, t] of state.mapTables) if (!state.tables.has(id)) n += t.length; for (const t of state.tables.values()) n += t.length; return n; }
 
 /** GET /api/aids/checks?id&district -> Coast Guard notices, NOAA chart differences and this week's change for one aid
  *  (lightkeeper/data/aton-notices-D<id>.json, hourly; aid-checks-D<id>.json, weekly). */

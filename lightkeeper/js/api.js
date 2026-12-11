@@ -4,16 +4,16 @@
  *  settings from localStorage, trip plans from the in-page planner. Desktop-only endpoints (tile cache, pre-cache, backup, open file) answer
  *  `{ok:false}` quietly. */
 
-import * as aids from './web/aids.js?v=2.1.9';
-import * as poi from './web/poi.js?v=2.1.9';
-import * as water from './web/water.js?v=2.1.9';
-import * as weather from './web/weather.js?v=2.1.9';
-import * as discrep from './web/discrepancies.js?v=2.1.9';
-import * as bnm from './web/bnm.js?v=2.1.9';
-import * as tripplan from './web/tripplan.js?v=2.1.9';
-import { latLonArgs, parseBbox, validateCoords } from './web/util.js?v=2.1.9';
+import * as aids from './web/aids.js?v=2.2';
+import * as poi from './web/poi.js?v=2.2';
+import * as water from './web/water.js?v=2.2';
+import * as weather from './web/weather.js?v=2.2';
+import * as discrep from './web/discrepancies.js?v=2.2';
+import * as bnm from './web/bnm.js?v=2.2';
+import * as tripplan from './web/tripplan.js?v=2.2';
+import { latLonArgs, parseBbox, validateCoords } from './web/util.js?v=2.2';
 
-export const VERSION = '2.1.9';
+export const VERSION = '2.2';
 const LS_SETTINGS = 'lk2.web.settings';
 const LS_TRIPS = 'lk2.web.trips';
 const DESKTOP_ONLY = { ok: false, error: 'Available in the desktop app', desktop_only: true };
@@ -92,6 +92,7 @@ async function route(method, path, params = {}, body = {}) {
       if (sub === 'enrich') return items(() => poi.enrich((body.items || []).filter((it) => it && typeof it === 'object')));
       if (sub === 'search') return params.q && String(params.q).trim().length >= 2 ? items(() => poi.searchPlaces(params.q, pt?.[0], pt?.[1])) : { ok: false, error: 'Query too short', items: [] };
       if (!pt) return { ...INVALID, items: [] };
+      if (sub === 'nearest-ramp') return pt ? await poi.nearestRamp(pt[0], pt[1]).then((f) => ({ ok: true, found: f === undefined ? 'live' : f })) : INVALID;
       if (sub === 'ramps') return items(() => poi.fetchRamps(pt[0], pt[1], radius(params)));
       if (sub === 'parks') return items(() => poi.fetchParks(pt[0], pt[1], radius(params)));
       if (sub === 'hotels') return items(() => poi.fetchHotels(pt[0], pt[1], radius(params), params.types ? String(params.types).split(',') : null));
@@ -109,7 +110,7 @@ async function route(method, path, params = {}, body = {}) {
         return { ok: true, items: await water.stationsInBbox(bbox, types) };
       }
       if (sub === 'station') return water.stationDetail(decodeURIComponent(rest.join('/')), params.date);
-      if (sub === 'temp') return pt ? water.waterTempNear(pt[0], pt[1]) : { ok: false, error: 'Invalid or missing lat/lon', all: [] };
+      if (sub === 'temp') return pt ? water.waterTempNear(pt[0], pt[1], String(params.water || '').slice(0, 80)) : { ok: false, error: 'Invalid or missing lat/lon', all: [] };
       break;
     }
     case 'weather':
