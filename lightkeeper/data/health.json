@@ -1,12 +1,12 @@
 {
- "checked_at": "2026-12-20T18:48:12+00:00",
+ "checked_at": "2026-12-21T22:13:05+00:00",
  "sources": [
   {
    "name": "USCG Light List (NAVCEN)",
    "ok": true,
    "must_have": true,
    "detail": "500 aids in D13 part 1",
-   "ms": 2671,
+   "ms": 1140,
    "down_since": null
   },
   {
@@ -14,15 +14,15 @@
    "ok": true,
    "must_have": true,
    "detail": "22 D13 notices",
-   "ms": 1894,
+   "ms": 1927,
    "down_since": null
   },
   {
    "name": "NOAA buoys (NDBC)",
    "ok": true,
    "must_have": true,
-   "detail": "800 buoys",
-   "ms": 119,
+   "detail": "803 buoys",
+   "ms": 65,
    "down_since": null
   },
   {
@@ -30,7 +30,7 @@
    "ok": true,
    "must_have": true,
    "detail": "3502 tide stations",
-   "ms": 724,
+   "ms": 765,
    "down_since": null
   },
   {
@@ -38,7 +38,7 @@
    "ok": true,
    "must_have": true,
    "detail": "4 Seattle highs/lows today",
-   "ms": 232,
+   "ms": 225,
    "down_since": null
   },
   {
@@ -46,7 +46,7 @@
    "ok": true,
    "must_have": true,
    "detail": "14 forecast periods",
-   "ms": 139,
+   "ms": 85,
    "down_since": null
   },
   {
@@ -54,7 +54,7 @@
    "ok": true,
    "must_have": true,
    "detail": "93 WA water-temperature gauges",
-   "ms": 37452,
+   "ms": 93283,
    "down_since": null
   },
   {
@@ -62,7 +62,7 @@
    "ok": true,
    "must_have": true,
    "detail": "dam inventory answers with the expected fields",
-   "ms": 240,
+   "ms": 284,
    "down_since": null
   },
   {
@@ -70,7 +70,7 @@
    "ok": true,
    "must_have": true,
    "detail": "20 Ice Harbor series",
-   "ms": 1017,
+   "ms": 1550,
    "down_since": null
   },
   {
@@ -78,7 +78,7 @@
    "ok": true,
    "must_have": true,
    "detail": "current conditions OK",
-   "ms": 149,
+   "ms": 33,
    "down_since": null
   },
   {
@@ -86,7 +86,7 @@
    "ok": true,
    "must_have": true,
    "detail": "chart tile 29 KB",
-   "ms": 451,
+   "ms": 573,
    "down_since": null
   },
   {
@@ -94,7 +94,7 @@
    "ok": true,
    "must_have": true,
    "detail": "street map tile OK",
-   "ms": 81,
+   "ms": 37,
    "down_since": null
   },
   {
@@ -102,7 +102,7 @@
    "ok": true,
    "must_have": true,
    "detail": "satellite tile OK",
-   "ms": 78,
+   "ms": 39,
    "down_since": null
   },
   {
@@ -110,14 +110,14 @@
    "ok": true,
    "must_have": false,
    "detail": "photo search OK",
-   "ms": 817,
+   "ms": 640,
    "down_since": null
   },
   {
    "name": "Overpass (places)",
    "ok": false,
    "must_have": false,
-   "detail": "TimeoutError: The read operation timed out",
+   "detail": "URLError: <urlopen error [Errno 101] Network is unreachable>",
    "ms": 0,
    "down_since": "2026-12-18T19:14:40+00:00"
   },
@@ -126,7 +126,7 @@
    "ok": true,
    "must_have": false,
    "detail": "place search OK",
-   "ms": 595,
+   "ms": 690,
    "down_since": null
   },
   {
@@ -134,7 +134,7 @@
    "ok": true,
    "must_have": false,
    "detail": "place search OK",
-   "ms": 220,
+   "ms": 191,
    "down_since": null
   },
   {
@@ -142,7 +142,7 @@
    "ok": true,
    "must_have": false,
    "detail": "drive 18 min",
-   "ms": 621,
+   "ms": 510,
    "down_since": null
   },
   {
@@ -150,32 +150,32 @@
    "ok": true,
    "must_have": true,
    "detail": "53665 aids, built 2026-12-15",
-   "ms": 149,
+   "ms": 81,
    "down_since": null
   },
   {
    "name": "Notice feeds, all districts",
    "ok": true,
    "must_have": true,
-   "detail": "3931 notices across 9 districts",
-   "ms": 281142,
+   "detail": "3932 notices across 9 districts",
+   "ms": 301130,
    "down_since": null
   },
   {
    "name": "Published buoy file",
    "ok": true,
    "must_have": true,
-   "detail": "791 buoys",
+   "detail": "789 buoys",
    "ms": 1,
    "down_since": null
   },
   {
    "name": "Published places files",
-   "ok": true,
+   "ok": false,
    "must_have": true,
-   "detail": "69,128 places, built 2026-12-06",
+   "detail": "wrong answer: places last built 2026-12-06T20:35:12Z (weekly places job stalled?)",
    "ms": 0,
-   "down_since": null
+   "down_since": "2026-12-21T22:13:05+00:00"
   }
  ]
 }
