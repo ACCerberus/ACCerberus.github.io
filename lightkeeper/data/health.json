@@ -1,12 +1,12 @@
 {
- "checked_at": "2026-12-30T20:52:37+00:00",
+ "checked_at": "2026-12-31T21:01:31+00:00",
  "sources": [
   {
    "name": "USCG Light List (NAVCEN)",
    "ok": true,
    "must_have": true,
    "detail": "500 aids in D13 part 1",
-   "ms": 624,
+   "ms": 1098,
    "down_since": null
   },
   {
@@ -14,15 +14,15 @@
    "ok": true,
    "must_have": true,
    "detail": "22 D13 notices",
-   "ms": 1823,
+   "ms": 1689,
    "down_since": null
   },
   {
    "name": "NOAA buoys (NDBC)",
    "ok": true,
    "must_have": true,
-   "detail": "810 buoys",
-   "ms": 102,
+   "detail": "807 buoys",
+   "ms": 222,
    "down_since": null
   },
   {
@@ -30,15 +30,15 @@
    "ok": true,
    "must_have": true,
    "detail": "3502 tide stations",
-   "ms": 877,
+   "ms": 426,
    "down_since": null
   },
   {
    "name": "NOAA tide predictions",
    "ok": true,
    "must_have": true,
-   "detail": "4 Seattle highs/lows today",
-   "ms": 217,
+   "detail": "3 Seattle highs/lows today",
+   "ms": 149,
    "down_since": null
   },
   {
@@ -46,7 +46,7 @@
    "ok": true,
    "must_have": true,
    "detail": "14 forecast periods",
-   "ms": 90,
+   "ms": 218,
    "down_since": null
   },
   {
@@ -54,7 +54,7 @@
    "ok": true,
    "must_have": true,
    "detail": "93 WA water-temperature gauges",
-   "ms": 21136,
+   "ms": 31342,
    "down_since": null
   },
   {
@@ -62,7 +62,7 @@
    "ok": true,
    "must_have": true,
    "detail": "dam inventory answers with the expected fields",
-   "ms": 89,
+   "ms": 184,
    "down_since": null
   },
   {
@@ -70,7 +70,7 @@
    "ok": true,
    "must_have": true,
    "detail": "20 Ice Harbor series",
-   "ms": 514,
+   "ms": 2045,
    "down_since": null
   },
   {
@@ -78,7 +78,7 @@
    "ok": true,
    "must_have": true,
    "detail": "current conditions OK",
-   "ms": 81,
+   "ms": 130,
    "down_since": null
   },
   {
@@ -86,7 +86,7 @@
    "ok": true,
    "must_have": true,
    "detail": "chart tile 29 KB",
-   "ms": 864,
+   "ms": 319,
    "down_since": null
   },
   {
@@ -94,7 +94,7 @@
    "ok": true,
    "must_have": true,
    "detail": "street map tile OK",
-   "ms": 26,
+   "ms": 35,
    "down_since": null
   },
   {
@@ -102,7 +102,7 @@
    "ok": true,
    "must_have": true,
    "detail": "satellite tile OK",
-   "ms": 23,
+   "ms": 69,
    "down_since": null
   },
   {
@@ -110,7 +110,7 @@
    "ok": true,
    "must_have": false,
    "detail": "photo search OK",
-   "ms": 702,
+   "ms": 2200,
    "down_since": null
   },
   {
@@ -118,7 +118,7 @@
    "ok": true,
    "must_have": false,
    "detail": "5 ramps near Seattle",
-   "ms": 751,
+   "ms": 490,
    "down_since": null
   },
   {
@@ -126,7 +126,7 @@
    "ok": true,
    "must_have": false,
    "detail": "place search OK",
-   "ms": 733,
+   "ms": 548,
    "down_since": null
   },
   {
@@ -134,7 +134,7 @@
    "ok": true,
    "must_have": false,
    "detail": "place search OK",
-   "ms": 125,
+   "ms": 218,
    "down_since": null
   },
   {
@@ -142,7 +142,7 @@
    "ok": true,
    "must_have": false,
    "detail": "drive 18 min",
-   "ms": 632,
+   "ms": 915,
    "down_since": null
   },
   {
@@ -157,15 +157,15 @@
    "name": "Notice feeds, all districts",
    "ok": true,
    "must_have": true,
-   "detail": "3937 notices across 9 districts",
-   "ms": 289895,
+   "detail": "3938 notices across 9 districts",
+   "ms": 259950,
    "down_since": null
   },
   {
    "name": "Published buoy file",
    "ok": true,
    "must_have": true,
-   "detail": "786 buoys",
+   "detail": "793 buoys",
    "ms": 1,
    "down_since": null
   },
